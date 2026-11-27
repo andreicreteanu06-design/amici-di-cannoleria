@@ -105,6 +105,8 @@ They are added to the employee policies (Postgres OR-s permissive policies), so 
 
 ## Required Supabase configuration
 
+Step-by-step order for a development project: [SUPABASE-SETUP.md](SUPABASE-SETUP.md).
+
 1. **Phone provider**: Authentication → Sign In / Providers → Phone → enable, choose the SMS provider and enter its credentials **in the Supabase dashboard** (never in this app or in `NEXT_PUBLIC_*` variables):
    - Supported: Twilio, Twilio Verify, MessageBird, Vonage, Textlocal. Use one with sending rights to Romanian mobiles (check sender ID rules for Romania).
    - Keep the OTP expiry short (e.g. 300 s) and the default 6-digit code.
@@ -132,11 +134,13 @@ Reviewed with the Cloudflare `security-audit` skill (guidance mode: auth, data i
 | SAML SSO | yes (`samlacs.go`) | reject | yes | — |
 | Web3 | yes (`web3.go`) | reject | yes | — |
 | Anonymous sign-in | yes (`anonymous.go`; no provider, `is_anonymous = true`) | reject | yes | `customer-otp.test.ts` |
-| **Admin API** `POST /admin/users` (`auth.admin.createUser`) | **no** (`admin.go` has no hook call) | not applied | no (Auth server not simulated) | `customer-otp.test.ts` (needs `SUPABASE_SECRET_KEY`); that Dashboard "Add user → Create new user" uses this API is Supabase product behavior, not visible in the GoTrue source |
+| **Admin API** `POST /admin/users` (`auth.admin.createUser`), used for employee provisioning | **no** (`admin.go` has no hook call) | not applied | no (Auth server not simulated) | `customer-otp.test.ts` (needs `SUPABASE_SECRET_KEY`); that Dashboard "Add user → Create new user" uses this API is Supabase product behavior, not visible in the GoTrue source |
 | SQL insert into `auth.users` | no (bypasses Auth) | not applied | — | owner-only access |
 
 Consequences:
 - The Phase 4 email allowlist was not needed for the documented staff process (Admin API) and only let anyone self-sign-up with an allowlisted address before the owner created it. Migration 600 removes it.
+- Dashboard buttons: "Invite user" calls `/invite` (hook runs, rejected). "Create new user" is assumed to call the Admin API (hook skipped); the Supabase docs do not say so, hence the integration test.
+- The hook is a cleanliness control (no stray accounts), **not** the employee protection: see the guards below and [AUTH.md](AUTH.md#creating-employee-accounts).
 - **No path gives privileges.** Being an Auth user grants nothing: employee rights need an `employees` row (only the owner can insert one, with SQL), customer data needs a verified phone and a `customers` row. `register_customer` refuses accounts that have an `employees` row. Tested in `authorization.test.ts`, `customers.test.ts`.
 - Owner rule: link an `employees` row only to an Auth user you created yourself in Add user. If Add user says the email already exists, do not link that existing user: check who created it first.
 
@@ -150,12 +154,12 @@ The publishable key is public, so anyone can call Supabase Auth `/otp` and `/ver
 | Minimum interval between two SMS to the same number | Supabase (`GOTRUE_SMS_MAX_FREQUENCY`) | configure (e.g. 60 s) |
 | Short OTP expiry, 6 digits | Supabase phone provider | configure (e.g. 300 s) |
 | Wrong-code attempts | Bounded by OTP expiry + verify rate limit | Supabase does not document a per-code attempt lock; _not verified_ |
-| CAPTCHA | Supabase Attack Protection (hCaptcha / Cloudflare Turnstile) checks `captcha_token` on `/otp` with the secret stored in Supabase | **integration point ready**: `phoneStep` forwards a `cf-turnstile-response` or `h-captcha-response` form field as `captchaToken`. To enable: pick the provider _[DE DECIS]_, add its widget (site key only) inside the form in `src/components/phone-flow.tsx`, then switch CAPTCHA on in Supabase. Switching it on without the widget blocks every sign-in. |
+| CAPTCHA | Supabase Bot and Abuse Protection (hCaptcha / Cloudflare Turnstile), secret stored in Supabase. In the Auth source it is checked on `/otp`, `/signup`, `/recover`, `/resend`, `/magiclink` and `/token` for **password sign-in**, not on `/verify`; requests with admin credentials skip it | **integration point ready** in `phoneStep` (`cf-turnstile-response` / `h-captcha-response` → `captchaToken`). Still needed: the widget in the phone form **and** in the staff login form, plus the token in `signInWithPassword`. Do not switch it on before that: it would block customer codes and staff login. Checklist: [SUPABASE-SETUP.md](SUPABASE-SETUP.md#5-configure-captcha-only-after-the-widgets-exist). |
 | Destination countries | SMS provider geo permissions (e.g. Twilio Verify Fraud Guard / geo permissions) | **strongly recommended**: the app accepts any country in international form, and SMS pumping targets expensive destinations. Allowed countries _[DE DECIS]_. |
 | Spending cap and alerts | SMS provider account | configure |
 | Monitoring | Supabase Auth logs (Logs → Auth: `/otp` volume, 429s, failed verifies), SMS provider delivery and spend dashboards | review weekly at first; alert thresholds _[DE DECIS]_ |
 
-**Server IP caveat (needs a real deployment).** `phoneStep` runs on the server, so Supabase sees the hosting provider's IP for every customer: per-IP limits become shared by all customers of the shop, and one abuser can exhaust them for everyone. Supabase Auth can take the client IP from an `Sb-Forwarded-For` header, but only when `GOTRUE_SECURITY_SB_FORWARDED_FOR_ENABLED` is on (default off), and the Auth server itself does not authenticate that header (`internal/sbff`). Whether and how the hosted platform accepts it must be confirmed with Supabase before forwarding the visitor IP; it is not implemented. Until then, set the limits with this in mind and rely on CAPTCHA.
+**Server IP caveat.** `phoneStep` runs on the server, so Supabase sees Vercel's IP for every customer: per-IP limits (sign-ups/sign-ins, `/verify`: 30 per 5 min by default) become shared by all customers, and one abuser can exhaust them for everyone. Supabase documents IP forwarding with an `Sb-Forwarded-For` header, accepted **only with a secret key** and only after "IP Address Forwarding" is enabled. On Vercel, `x-real-ip` / `x-vercel-forwarded-for` carry the visitor IP set by Vercel; a client-supplied `X-Forwarded-For` must never be trusted. Recommended architecture and the CAPTCHA catch with secret keys: [SUPABASE-SETUP.md](SUPABASE-SETUP.md#ip-caveat-current-architecture). Not implemented: it needs an owner decision.
 
 ### Logging
 
@@ -180,7 +184,8 @@ No new variables for the app. For the real integration tests only (`.env.local`)
 | `tests/unit/customer.mocked.test.ts` | **Mocked** Supabase | OTP send/verify decisions, no enumeration, CAPTCHA token pass-through, consent versions, email-not-saved notice, ignored browser fields, guards, proxy |
 | `tests/db/customers.test.ts` | **Database** (PostgreSQL 17 + stub) | verified-phone registration, duplicates, concurrency, consent separation, isolation between customers, forbidden writes and ledger calls, QR token format and guessing |
 | `tests/db/signup-hook.test.ts` | **Database** | Before User Created hook decisions for every provider shape, privileges |
-| `tests/db/hardening.test.ts` | **Database** | Phase 4.1 regressions: `get_my_card` without internal fields, no token listing, rotation, server-decided consent versions, immutable consent, no email probing |
+| `tests/db/migrations.test.ts` | **Database** | Migration order, no PUBLIC/anon execute, search_path and owner on every function, exact policy list, table and column grants, employee provisioning guard |
+| `tests/db/hardening.test.ts` | **Database** | Phase 4.1/4.2 regressions (rotation under concurrency and with history included): `get_my_card` without internal fields, no token listing, rotation, server-decided consent versions, immutable consent, no email probing |
 | `tests/integration/customer-otp.test.ts` | **Real integration** | phone OTP, registration, `get_my_card`, token column closed, hook (email + anonymous rejected, Admin API allowed), consent versions on a real Supabase project; skipped until configured |
 
 ## Known limitations

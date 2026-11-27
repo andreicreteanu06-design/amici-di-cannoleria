@@ -62,7 +62,7 @@ Never prefix the secret key with `NEXT_PUBLIC_`, and never commit `.env.local`. 
 | `/admin` | Owner dashboard (owner only) | protected, placeholder |
 | `/api/health` | Liveness + "is Supabase configured" (never returns values) | works |
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the structure and rules, [docs/AUTH.md](docs/AUTH.md) for employee sign-in, roles and creating employee accounts, [docs/CUSTOMER.md](docs/CUSTOMER.md) for customer registration, phone OTP, the card, QR tokens and the required Supabase/SMS configuration, [docs/GDPR.md](docs/GDPR.md) for personal data and consent, and [docs/DATABASE.md](docs/DATABASE.md) for the schema, functions, security model and how to apply migrations to Supabase.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the structure and rules, [docs/AUTH.md](docs/AUTH.md) for employee sign-in, roles and creating employee accounts, [docs/CUSTOMER.md](docs/CUSTOMER.md) for customer registration, phone OTP, the card, QR tokens and the required Supabase/SMS configuration, [docs/GDPR.md](docs/GDPR.md) for personal data and consent, [docs/DATABASE.md](docs/DATABASE.md) for the schema, functions and security model, and [docs/SUPABASE-SETUP.md](docs/SUPABASE-SETUP.md) for the step-by-step setup of a development project.
 
 ## Brand assets
 

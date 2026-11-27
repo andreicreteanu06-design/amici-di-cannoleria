@@ -15,7 +15,9 @@ import {
   createRegisteredCustomer,
   freshDb,
   insertTx,
+  openTx,
   register,
+  stateAfter,
   type Db,
 } from "./helpers";
 
@@ -212,5 +214,75 @@ describe("registration does not reveal which emails belong to customers", () => 
   it("reports email_saved for a new address", async () => {
     const result = await register(db, (await createPhoneUser(db)).authUid, { email: "new@example.ro" });
     expect(result).toMatchObject({ created: true, email_saved: true });
+  });
+});
+
+describe("QR token rotation under concurrency and with existing history (Phase 4.2)", () => {
+  it("serializes two rotations of the same card: both succeed, the last token wins, both are audited", async () => {
+    const a = await createRegisteredCustomer(db);
+    const admin = await createEmployee(db, "admin");
+    const first = await openTx(db, a.authUid);
+    await first.query("select public.rotate_card_qr_token($1)", [a.cardId]);
+    const second = rotate(admin.authUid, a.cardId);
+    expect(await stateAfter(second, 300)).toBe("pending"); // waits for the row lock
+    const { rows: mid } = await first.query("select (public.get_my_card() -> 'card' ->> 'qr_token') as t");
+    await first.commit();
+    await second;
+    const final = await tokenOf(a.cardId);
+    expect(new Set([a.qrToken, mid[0].t, final]).size).toBe(3);
+    expect(await count(db, "select 1 from public.audit_logs where action = 'card.qr_rotated' and target_id = $1", [a.cardId])).toBe(2);
+  });
+
+  it("refuses a scan with the old token that was waiting while the rotation committed", async () => {
+    await createActiveProgram(db);
+    const staff = await createEmployee(db, "staff");
+    const a = await createRegisteredCustomer(db);
+    const tx = await openTx(db, a.authUid);
+    await tx.query("select public.rotate_card_qr_token($1)", [a.cardId]);
+    const scan = award(db, staff.authUid, a.qrToken);
+    expect(await stateAfter(scan, 300)).toBe("pending");
+    await tx.commit();
+    await expect(scan).rejects.toThrow(/card_not_found/);
+    expect(await count(db, "select 1 from public.stamp_transactions where card_id = $1", [a.cardId])).toBe(0);
+  });
+
+  it("keeps stamps, redemptions and the balance of the card", async () => {
+    const { rewardId } = await createActiveProgram(db, { required_stamps: 1 });
+    const staff = await createEmployee(db, "staff");
+    const a = await createRegisteredCustomer(db);
+    await award(db, staff.authUid, a.qrToken);
+    await award(db, staff.authUid, a.qrToken, { visit: "v2" });
+    await asUser(db, staff.authUid, "select public.redeem_reward($1, $2, gen_random_uuid())", [a.qrToken, rewardId]);
+    const before = await myCard(a.authUid);
+    const ledger = () => db.pool.query("select id from public.stamp_transactions where card_id = $1 order by id", [a.cardId]).then((r) => r.rows);
+    const redemptions = () => db.pool.query("select id from public.reward_redemptions where card_id = $1", [a.cardId]).then((r) => r.rows);
+    const [ledgerBefore, redemptionsBefore] = [await ledger(), await redemptions()];
+
+    await rotate(a.authUid, a.cardId);
+    const after = await myCard(a.authUid);
+    expect(after.balance).toBe(before.balance);
+    expect(after.transactions).toEqual(before.transactions);
+    expect(await ledger()).toEqual(ledgerBefore);
+    expect(await redemptions()).toEqual(redemptionsBefore);
+    expect(redemptionsBefore).toHaveLength(1);
+  });
+
+  it("waits for a concurrent block of the card and then refuses to rotate it", async () => {
+    const a = await createRegisteredCustomer(db);
+    const blocker = await db.pool.connect();
+    await blocker.query("begin");
+    await blocker.query("update public.loyalty_cards set status = 'blocked' where id = $1", [a.cardId]);
+    const rotation = rotate(a.authUid, a.cardId);
+    expect(await stateAfter(rotation, 300)).toBe("pending");
+    await blocker.query("commit");
+    blocker.release();
+    await expect(rotation).rejects.toThrow(/card_not_active/);
+    expect(await tokenOf(a.cardId)).toBe(a.qrToken);
+  });
+
+  it("refuses a disabled owner", async () => {
+    const a = await createRegisteredCustomer(db);
+    const admin = await createEmployee(db, "admin", "disabled");
+    await expect(rotate(admin.authUid, a.cardId)).rejects.toThrow(/not_authorized/);
   });
 });

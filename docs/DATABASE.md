@@ -10,6 +10,7 @@ PostgreSQL (Supabase). Schema in `supabase/migrations/`, applied in filename ord
 | `20261127000400_customer_access.sql` | `customers.auth_user_id`, customer read policies, `register_customer`, `set_marketing_consent` (see CUSTOMER.md) |
 | `20261127000500_signup_hook.sql` | `private.hook_before_user_created` Auth hook (see CUSTOMER.md) |
 | `20261127000600_security_hardening.sql` | Phase 4.1: `get_my_card`, `rotate_card_qr_token`, `qr_token` closed to API roles, consent versions in the database, phone-only sign-up hook (see CUSTOMER.md) |
+| `20261127000700_employee_link_guard.sql` | Phase 4.2: refuses linking an employee to an Auth user without email or to a customer |
 
 `supabase/seed.sql` is for local development only (fictional customers and a draft program).
 

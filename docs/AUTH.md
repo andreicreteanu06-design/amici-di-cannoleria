@@ -21,22 +21,34 @@ Pages that read the session render behind `<Suspense>` (required by Cache Compon
 
 ## Creating employee accounts
 
-There is no employee management screen yet (planned for the owner dashboard). Until then:
+There is no employee management screen yet (planned for the owner dashboard). Until then provisioning is manual and only someone with access to the Supabase project (dashboard / SQL Editor, i.e. the owner) can do it. Nothing turns an Auth account into an employee automatically: there is no trigger on `auth.users`, API roles cannot write `employees` (tested), and the sign-up hook is not part of this protection.
 
-1. Supabase dashboard → Authentication → Users → **Add user → Create new user** (email + password, auto-confirm). This uses the Admin API, which does not run the sign-up hook. Do not use "Invite user": the hook rejects it.
-   If it says the email already exists, do **not** link that existing user: someone else may have created it. Check it first.
-2. SQL editor:
-   ```sql
-   insert into public.employees (auth_user_id, display_name, role)
-   values ('<user id from step 1>', 'Nume Prenume', 'staff');  -- or 'admin' for the owner
-   ```
-3. To remove access: `update public.employees set status = 'disabled' where id = '<employee id>';`
+| Step | Who / where | What makes it safe |
+| --- | --- | --- |
+| 1. Auth account | Owner: Authentication → Users → **Add user → Create new user** (email, strong password, auto-confirm) | Admin API: no public path. Not "Invite user" (the hook rejects it). If the email already exists, do **not** reuse that user: someone else may have created it; check it first. |
+| 2. Employee row and role | Owner: SQL Editor (below), `role` = `staff` or `admin` | Only the database owner / secret key can insert. Migration 700 refuses a user without email or one that is a customer, so a pasted customer id cannot become staff. Audited (`employees_audit`). |
+| 3. Status | `status` defaults to `active` | Checked in the database on every request (`private.is_employee()`), never taken from the token. |
+| 4. First login | Employee: `/login` with the password handed over in person | One error message for any failure; a valid account without an active employee row is signed out. **No password-change screen yet**: the owner picks a strong password and hands it over privately; a "change password" page is still to be built. |
+| 5. Deactivation | Owner: SQL Editor `update public.employees set status = 'disabled' where id = '<employee id>';` | Immediate: every page and ledger function rechecks the status (tested with a still-valid token). Optionally also Authentication → Users → the user → ban / delete, to stop sign-in attempts. Never delete the `employees` row: ledger rows reference it. |
+
+```sql
+-- step 2
+insert into public.employees (auth_user_id, display_name, role)
+values ('<user id from step 1>', 'Nume Prenume', 'staff');  -- or 'admin' for the owner
+
+-- check
+select e.id, e.display_name, e.role, e.status, u.email
+from public.employees e join auth.users u on u.id = e.auth_user_id order by e.created_at;
+```
+
+Role changes (`staff` ↔ `admin`) are an `update public.employees set role = …` by the owner, also audited. The first account must be the owner's (`admin`); setup order: [SUPABASE-SETUP.md](SUPABASE-SETUP.md).
 
 ## Supabase project settings (required)
 
 - **"Allow new users to sign up" must stay ON**, because customer phone OTP creates the Auth user on first sign-in (Phase 4). This replaces the Phase 3 advice to switch it off.
 - **Enable the Before User Created hook** (Authentication → Hooks → Postgres → `private.hook_before_user_created`, migration 500). Since migration 600 it allows only phone sign-ups; every email, invite, OAuth, SSO, Web3 or anonymous sign-up is rejected with 403. Without the hook, anyone could create an email/password account; it would get no data (RLS), but it should not exist. Which flows call the hook: [CUSTOMER.md](CUSTOMER.md#which-account-creation-flows-call-the-sign-up-hook).
 - Keep email confirmation on and anonymous sign-ins off.
+- **CAPTCHA**: when it is switched on in Supabase it also applies to password sign-in, so `/login` needs the widget first ([SUPABASE-SETUP.md](SUPABASE-SETUP.md#5-configure-captcha-only-after-the-widgets-exist)).
 - Authentication → URL Configuration → Site URL = the deployed app URL.
 - Consider a shorter JWT expiry (Settings → JWT, default 3600 s): signing out revokes the refresh token, but an already issued access token stays valid until it expires. Disabled employees are blocked regardless.
 
@@ -48,6 +60,7 @@ There is no employee management screen yet (planned for the owner dashboard). Un
 | `tests/db/authorization.test.ts` | Real PostgreSQL 17, **simulated** Supabase JWT claims | Function privileges, `search_path`, forged role claims, self-promotion, disabled employees |
 | `tests/integration/supabase-auth.test.ts` | **Real** Supabase Auth + PostgREST | Skipped unless `SUPABASE_INTEGRATION=1` and `.env.local` is filled. Development project only |
 | `tests/db/signup-hook.test.ts` | Real PostgreSQL 17 | Before User Created hook: phone sign-ups only |
+| `tests/db/migrations.test.ts` | Real PostgreSQL 17 | Migration order, privileges, policies, and the employee provisioning guard (700) |
 
 Customer authentication tests are listed in [CUSTOMER.md](CUSTOMER.md#tests).
 
