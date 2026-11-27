@@ -2,7 +2,7 @@
 
 Digital loyalty pilot for **Cannoleria Titulescu**, Bucharest. One location, mobile web for customers, wallet passes later. Not a multi-tenant SaaS.
 
-Status: **Phase 2 – database and security done.** Schema, RLS and ledger functions are tested; no UI, auth flow or wallet yet. The loyalty program stays in draft until the owner configures and approves its rules.
+Status: **Phase 3 – employee authentication done in code.** Login, logout, protected staff/owner pages and database authorization are tested with mocks and a local PostgreSQL; the real Supabase integration tests run once a development project is configured. The loyalty program stays in draft until the owner configures and approves its rules.
 
 ## Stack
 
@@ -43,19 +43,21 @@ Never prefix the secret key with `NEXT_PUBLIC_`, and never commit `.env.local`. 
 | `npm start` | Serve the production build |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript check, no output |
-| `npm test` | Database tests on a throwaway local PostgreSQL 17 (no Docker, no Supabase account needed) |
+| `npm test` | Mocked auth tests + database tests on a throwaway local PostgreSQL 17 (no Docker, no Supabase account needed) |
+| `npm run test:integration` | Real Supabase tests; set `SUPABASE_INTEGRATION=1` and fill `.env.local` (development project only) |
 
-## Routes (Phase 1)
+## Routes
 
 | Route | Purpose | State |
 | --- | --- | --- |
 | `/` | Entry page | placeholder |
 | `/card` | Customer registration and loyalty card | placeholder |
-| `/staff` | Staff dashboard | placeholder |
-| `/admin` | Owner dashboard | placeholder |
+| `/login` | Employee sign-in | works |
+| `/staff` | Staff dashboard (staff and owner) | protected, placeholder |
+| `/admin` | Owner dashboard (owner only) | protected, placeholder |
 | `/api/health` | Liveness + "is Supabase configured" (never returns values) | works |
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the structure and rules, and [docs/DATABASE.md](docs/DATABASE.md) for the schema, functions, security model and how to apply migrations to Supabase.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the structure and rules, [docs/AUTH.md](docs/AUTH.md) for sign-in, roles and creating employee accounts, and [docs/DATABASE.md](docs/DATABASE.md) for the schema, functions, security model and how to apply migrations to Supabase.
 
 ## Brand assets
 

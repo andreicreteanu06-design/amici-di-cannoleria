@@ -10,14 +10,18 @@ One restaurant location (Cannoleria Titulescu). No tenants, no location table. C
 src/
   app/                      Routes (Next.js App Router). UI and request handling only.
     page.tsx                Entry page
+    login/                  Employee sign-in
     card/                   Customer: registration and loyalty card
-    staff/                  Staff dashboard (give stamps, redeem rewards)
-    admin/                  Owner dashboard (reports, staff, settings)
+    staff/                  Staff dashboard (give stamps, redeem rewards), staff + owner
+    admin/                  Owner dashboard (reports, staff, settings), owner only
     api/                    Route Handlers, for callers that are not our own pages
       health/route.ts       Liveness check
   components/               Shared presentational components. No data access.
+  proxy.ts                  Session refresh + optimistic redirect to /login (see AUTH.md)
   lib/
     env.ts                  Zod-validated environment variables
+    auth.ts                 getCurrentEmployee / requireEmployee: the server-side guard
+    auth-actions.ts         signIn / signOut Server Actions
     supabase/
       client.ts             Browser client (publishable key, RLS applies)
       server.ts             Server client acting as the signed-in user (RLS applies)
@@ -25,8 +29,11 @@ src/
 supabase/
   migrations/               SQL schema, RLS policies, ledger functions (see DATABASE.md)
   seed.sql                  Development-only data
-tests/db/                   Database tests (Vitest + embedded PostgreSQL 17)
-docs/                       This file, DATABASE.md
+tests/
+  db/                       Database tests (Vitest + embedded PostgreSQL 17)
+  unit/                     Mocked tests (auth guard, actions, proxy)
+  integration/              Real Supabase tests, opt-in
+docs/                       This file, AUTH.md, DATABASE.md
 public/brand/               Brand assets supplied by the client
 ```
 
@@ -34,7 +41,6 @@ Added in later phases, when there is real code for them:
 
 - `src/lib/loyalty/` – server code that validates input with Zod and calls the ledger functions; no React.
 - `src/lib/wallet/` – Apple Wallet and Google Wallet pass generation and updates.
-- `src/proxy.ts` – Supabase session refresh and route protection (Next.js 16 renamed `middleware.ts` to `proxy.ts`).
 
 ## Rules
 
@@ -62,7 +68,7 @@ Supabase (EU region): Postgres + Auth
 
 1. Foundation (done): project, structure, Supabase clients, env, docs.
 2. Database (done): schema, migrations, RLS, ledger functions, tests. See DATABASE.md.
-3. Staff authentication and roles (`admin`, `staff`).
+3. Staff authentication and roles (done in code, see AUTH.md).
 4. Customer registration and web loyalty card.
 5. Staff screen: scan, stamp, redeem.
 6. Owner dashboard.

@@ -1,0 +1,54 @@
+# Authentication and authorization
+
+Employees sign in individually with email and password (Supabase Auth). Customers do not sign in (Phase 4 decides how they reach their card).
+
+## How a request is checked
+
+| Layer | File | What it checks | Trust |
+| --- | --- | --- | --- |
+| Proxy | `src/proxy.ts` | Refreshes the session cookie; no valid session on `/staff*` or `/admin*` → 307 to `/login` | Optimistic only |
+| Page guard | `src/lib/auth.ts` → `requireEmployee(roles)` | Verified JWT (`getClaims`) → `employees` row with that `auth_user_id` and `status = 'active'` → role allowed | Authoritative for pages |
+| Database | ledger functions + RLS (see DATABASE.md) | `auth.uid()` from the JWT → active employee → role per function | Authoritative for data |
+
+- **Role and status are read from `public.employees` on every request.** Roles or flags inside the token (`app_metadata`, custom claims) are ignored.
+- **Disabling an employee takes effect on the next request**, even if their token has not expired: both the page guard and the database check `status = 'active'`.
+- Staff opening `/admin` are redirected to `/staff`. Signed-in users with no active employee row are redirected to `/login`.
+- `/login` uses one error message for bad input and bad credentials, so it does not reveal which emails have accounts. A valid account that is not an active employee is signed out again.
+- Future Server Actions must call `requireEmployee()` themselves: Proxy matchers and page guards do not protect them. The ledger functions check the caller again in the database.
+- The secret key (`lib/supabase/admin.ts`) is never used for employee operations. The ledger functions need an employee session, so a request made with the secret key is refused (`not_authorized`).
+
+Pages that read the session render behind `<Suspense>` (required by Cache Components): the prerendered shell contains only "Se încarcă…", and protected content is generated per request after the check.
+
+## Creating employee accounts
+
+There is no employee management screen yet (planned for the owner dashboard). Until then:
+
+1. Supabase dashboard → Authentication → Users → **Add user** (email + password, auto-confirm).
+2. SQL editor:
+   ```sql
+   insert into public.employees (auth_user_id, display_name, role)
+   values ('<user id from step 1>', 'Nume Prenume', 'staff');  -- or 'admin' for the owner
+   ```
+3. To remove access: `update public.employees set status = 'disabled' where id = '<employee id>';`
+
+## Supabase project settings (required)
+
+- Authentication → Sign In / Providers → **disable "Allow new users to sign up"**. Self-registered users would get no data (RLS), but they should not exist.
+- Keep email confirmation on; create employees from the dashboard.
+- Authentication → URL Configuration → Site URL = the deployed app URL.
+- Consider a shorter JWT expiry (Settings → JWT, default 3600 s): signing out revokes the refresh token, but an already issued access token stays valid until it expires. Disabled employees are blocked regardless.
+
+## Tests
+
+| File | Kind | Environment |
+| --- | --- | --- |
+| `tests/unit/auth.mocked.test.ts` | **Mocked** Supabase client | Vitest, no network. Page guard, sign-in/sign-out actions, proxy redirects |
+| `tests/db/authorization.test.ts` | Real PostgreSQL 17, **simulated** Supabase JWT claims | Function privileges, `search_path`, forged role claims, self-promotion, disabled employees |
+| `tests/integration/supabase-auth.test.ts` | **Real** Supabase Auth + PostgREST | Skipped unless `SUPABASE_INTEGRATION=1` and `.env.local` is filled. Development project only |
+
+```bash
+npm test                                   # mocked + database tests
+SUPABASE_INTEGRATION=1 npm run test:integration   # real Supabase (dev project)
+```
+
+The integration tests have not been run yet: no Supabase project is configured. Passing mocked tests does not prove the production setup works.
