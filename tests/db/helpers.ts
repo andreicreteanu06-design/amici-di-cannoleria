@@ -174,6 +174,47 @@ export async function insertTx(
   return rows[0].id as string;
 }
 
+// ---------- customers (phone OTP users) ----------
+
+let customerPhoneCounter = 0;
+
+/** A Supabase Auth user that signed in with a phone. verified = phone_confirmed_at is set (OTP passed). */
+export async function createPhoneUser(db: Db, opts: { phone?: string | null; verified?: boolean } = {}) {
+  customerPhoneCounter += 1;
+  const phone = opts.phone === undefined ? `+4074${String(customerPhoneCounter).padStart(7, "0")}` : opts.phone;
+  const authUid = randomUUID();
+  await db.pool.query("insert into auth.users (id, phone, phone_confirmed_at) values ($1, $2, $3)", [
+    authUid,
+    phone?.replace(/^\+/, "") ?? null,
+    opts.verified === false || phone === null ? null : new Date(),
+  ]);
+  return { authUid, phone };
+}
+
+export type RegisterResult = { customer_id: string; card_id: string; created: boolean };
+
+export async function register(
+  db: Db,
+  authUid: string,
+  opts: { name?: string; email?: string | null; terms?: boolean; marketing?: boolean } = {},
+): Promise<RegisterResult> {
+  const rows = await asUser<{ r: RegisterResult }>(
+    db,
+    authUid,
+    "select public.register_customer($1, $2, $3, 'terms-test', 'privacy-test', $4, 'marketing-test') as r",
+    [opts.name ?? "Client Test", opts.email ?? null, opts.terms ?? true, opts.marketing ?? false],
+  );
+  return rows[0].r;
+}
+
+/** A registered customer with an active card (through register_customer, as in production). */
+export async function createRegisteredCustomer(db: Db, opts: { marketing?: boolean } = {}) {
+  const user = await createPhoneUser(db);
+  const result = await register(db, user.authUid, opts);
+  const { rows } = await db.pool.query("select qr_token from public.loyalty_cards where id = $1", [result.card_id]);
+  return { ...user, customerId: result.customer_id, cardId: result.card_id, qrToken: rows[0].qr_token as string };
+}
+
 // ---------- calls to the database API, as a signed-in employee ----------
 
 export type AwardResult = { transaction_id: string; stamps_awarded: number; balance: number; duplicate: boolean };

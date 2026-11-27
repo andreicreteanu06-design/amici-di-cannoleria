@@ -2,7 +2,7 @@
 
 Digital loyalty pilot for **Cannoleria Titulescu**, Bucharest. One location, mobile web for customers, wallet passes later. Not a multi-tenant SaaS.
 
-Status: **Phase 3 – employee authentication done in code.** Login, logout, protected staff/owner pages and database authorization are tested with mocks and a local PostgreSQL; the real Supabase integration tests run once a development project is configured. The loyalty program stays in draft until the owner configures and approves its rules.
+Status: **Phase 4 – customer registration and web card done in code.** Phone OTP registration, the customer card with QR code, profile and marketing consent are tested with mocks and a local PostgreSQL. Real Supabase phone OTP, the SMS provider and the sign-up hook are not tested yet (no Supabase project configured). Legal texts are placeholders. The loyalty program stays in draft until the owner configures and approves its rules.
 
 ## Stack
 
@@ -51,13 +51,18 @@ Never prefix the secret key with `NEXT_PUBLIC_`, and never commit `.env.local`. 
 | Route | Purpose | State |
 | --- | --- | --- |
 | `/` | Entry page | placeholder |
-| `/card` | Customer registration and loyalty card | placeholder |
+| `/inscriere` | Customer registration (name, mobile, optional email, consents) + SMS code | works, needs SMS provider |
+| `/inscriere/gata` | Registration success | customer only |
+| `/card/intrare` | Customer sign-in by SMS code | works, needs SMS provider |
+| `/card` | Customer loyalty card with QR, balance, progress, rewards, history | customer only |
+| `/card/profil` | Customer profile, marketing consent, consent history | customer only |
+| `/termeni`, `/confidentialitate` | Program terms, privacy notice | placeholders, need approved text |
 | `/login` | Employee sign-in | works |
 | `/staff` | Staff dashboard (staff and owner) | protected, placeholder |
 | `/admin` | Owner dashboard (owner only) | protected, placeholder |
 | `/api/health` | Liveness + "is Supabase configured" (never returns values) | works |
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the structure and rules, [docs/AUTH.md](docs/AUTH.md) for sign-in, roles and creating employee accounts, and [docs/DATABASE.md](docs/DATABASE.md) for the schema, functions, security model and how to apply migrations to Supabase.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the structure and rules, [docs/AUTH.md](docs/AUTH.md) for employee sign-in, roles and creating employee accounts, [docs/CUSTOMER.md](docs/CUSTOMER.md) for customer registration, phone OTP, the card, QR tokens and the required Supabase/SMS configuration, [docs/GDPR.md](docs/GDPR.md) for personal data and consent, and [docs/DATABASE.md](docs/DATABASE.md) for the schema, functions, security model and how to apply migrations to Supabase.
 
 ## Brand assets
 

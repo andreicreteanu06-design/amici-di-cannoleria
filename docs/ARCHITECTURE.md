@@ -11,29 +11,35 @@ src/
   app/                      Routes (Next.js App Router). UI and request handling only.
     page.tsx                Entry page
     login/                  Employee sign-in
-    card/                   Customer: registration and loyalty card
+    inscriere/              Customer registration (+ SMS code step); gata/ = success
+    card/                   Customer card; intrare/ = customer sign-in, profil/ = profile and consent
+    termeni/, confidentialitate/  Legal texts (placeholders until approved)
     staff/                  Staff dashboard (give stamps, redeem rewards), staff + owner
     admin/                  Owner dashboard (reports, staff, settings), owner only
     api/                    Route Handlers, for callers that are not our own pages
       health/route.ts       Liveness check
-  components/               Shared presentational components. No data access.
-  proxy.ts                  Session refresh + optimistic redirect to /login (see AUTH.md)
+  components/               Shared presentational components (customer shell, phone flow form, card). No data access.
+  proxy.ts                  Session refresh + optimistic redirects to /login or /card/intrare (see AUTH.md, CUSTOMER.md)
   lib/
     env.ts                  Zod-validated environment variables
-    auth.ts                 getCurrentEmployee / requireEmployee: the server-side guard
-    auth-actions.ts         signIn / signOut Server Actions
+    auth.ts                 getCurrentEmployee / requireEmployee: the employee guard
+    auth-actions.ts         signIn / signOut Server Actions (employees)
+    registration.ts         Phone normalization, registration validation, consent text versions
+    card-view.ts            What the customer card shows, from database values only
+    customer.ts             getCurrentCustomer / requireCustomer guard, card and consent queries
+    customer-actions.ts     Phone OTP send/verify + registration, marketing consent, customer sign-out
     supabase/
       client.ts             Browser client (publishable key, RLS applies)
       server.ts             Server client acting as the signed-in user (RLS applies)
       admin.ts              Secret-key client, bypasses RLS, server-only
 supabase/
-  migrations/               SQL schema, RLS policies, ledger functions (see DATABASE.md)
+  migrations/               SQL schema, RLS policies, ledger and customer functions, sign-up hook (see DATABASE.md)
   seed.sql                  Development-only data
 tests/
   db/                       Database tests (Vitest + embedded PostgreSQL 17)
-  unit/                     Mocked tests (auth guard, actions, proxy)
+  unit/                     Pure unit tests and mocked Supabase tests
   integration/              Real Supabase tests, opt-in
-docs/                       This file, AUTH.md, DATABASE.md
+docs/                       This file, AUTH.md, CUSTOMER.md, DATABASE.md, GDPR.md
 public/brand/               Brand assets supplied by the client
 ```
 
@@ -69,7 +75,7 @@ Supabase (EU region): Postgres + Auth
 1. Foundation (done): project, structure, Supabase clients, env, docs.
 2. Database (done): schema, migrations, RLS, ledger functions, tests. See DATABASE.md.
 3. Staff authentication and roles (done in code, see AUTH.md).
-4. Customer registration and web loyalty card.
+4. Customer registration and web loyalty card (done in code, see CUSTOMER.md).
 5. Staff screen: scan, stamp, redeem.
 6. Owner dashboard.
 7. Wallet passes.

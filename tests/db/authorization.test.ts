@@ -49,14 +49,17 @@ describe("function execution privileges", () => {
     expect(await executable("anon")).toEqual([]);
   });
 
-  it("lets signed-in users execute only the ledger API and the RLS helpers", async () => {
+  it("lets signed-in users execute only the ledger API, the customer API and the RLS helpers", async () => {
     expect(await executable("authenticated")).toEqual([
+      "private.current_customer_id",
       "private.is_admin",
       "private.is_employee",
       "public.award_stamp",
       "public.calculate_stamp_balance",
       "public.redeem_reward",
+      "public.register_customer",
       "public.reverse_stamp_transaction",
+      "public.set_marketing_consent",
     ]);
   });
 

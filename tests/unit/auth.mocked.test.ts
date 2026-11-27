@@ -173,7 +173,7 @@ describe("proxy (optimistic redirect + session refresh) [mocked]", () => {
 
   it("lets visitors reach public pages", async () => {
     fakeSupabase();
-    for (const path of ["/", "/login", "/card", "/staffing"]) {
+    for (const path of ["/", "/login", "/inscriere", "/staffing"]) {
       expect((await proxy(request(path))).headers.get("location"), path).toBeNull();
     }
   });

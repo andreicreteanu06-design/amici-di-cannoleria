@@ -2,7 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 
 const sections = [
-  { href: "/card", label: "Cardul de fidelitate (clienți)" },
+  { href: "/inscriere", label: "Înscrie-te în program" },
+  { href: "/card", label: "Cardul meu de fidelitate" },
   { href: "/staff", label: "Panou personal" },
   { href: "/admin", label: "Panou proprietar" },
 ];

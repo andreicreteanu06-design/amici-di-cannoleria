@@ -6,13 +6,17 @@
 create role anon nologin noinherit;
 create role authenticated nologin noinherit;
 create role service_role nologin noinherit bypassrls;
+create role supabase_auth_admin nologin noinherit;  -- runs Auth hooks in Supabase
 
 create schema auth;
 grant usage on schema auth to anon, authenticated, service_role;
 
 create table auth.users (
   id uuid primary key default gen_random_uuid(),
-  email text
+  email text,
+  -- Supabase stores the phone without the leading +, e.g. 40722123456.
+  phone text unique,
+  phone_confirmed_at timestamptz
 );
 
 -- Same definition Supabase uses.

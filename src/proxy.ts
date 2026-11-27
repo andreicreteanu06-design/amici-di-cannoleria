@@ -2,12 +2,13 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getPublicEnv, isSupabaseConfigured } from "@/lib/env";
 
-const PROTECTED = /^\/(staff|admin)(\/|$)/;
+const EMPLOYEE_ONLY = /^\/(staff|admin)(\/|$)/;
+const CUSTOMER_ONLY = /^\/(card|card\/profil|inscriere\/gata)\/?$/;
 
 /**
  * Refreshes the Supabase session cookie and redirects visitors without a session
- * away from staff and owner pages. Optimistic only: every protected page and every
- * Server Action checks the employee against the database again.
+ * away from staff, owner and customer pages. Optimistic only: every protected page and every
+ * Server Action checks the employee or customer against the database again.
  */
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -29,8 +30,10 @@ export async function proxy(request: NextRequest) {
   });
 
   const { data } = await supabase.auth.getClaims();
-  if (!data?.claims && PROTECTED.test(request.nextUrl.pathname)) {
-    const redirect = NextResponse.redirect(new URL("/login", request.url));
+  const path = request.nextUrl.pathname;
+  const signIn = EMPLOYEE_ONLY.test(path) ? "/login" : CUSTOMER_ONLY.test(path) ? "/card/intrare" : null;
+  if (!data?.claims && signIn) {
+    const redirect = NextResponse.redirect(new URL(signIn, request.url));
     response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
     return redirect;
   }

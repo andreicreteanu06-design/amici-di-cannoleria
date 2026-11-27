@@ -1,5 +1,24 @@
-import { SectionPlaceholder } from "@/components/section-placeholder";
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { CustomerCard } from "@/components/customer-card";
+import { CustomerLoading, CustomerShell } from "@/components/customer-shell";
+import { getCardData } from "@/lib/customer";
+
+export const metadata: Metadata = { title: "Cardul meu · Amici di Cannoleria" };
 
 export default function CardPage() {
-  return <SectionPlaceholder title="Cardul de fidelitate" phase="înscriere și card client" />;
+  return (
+    <Suspense fallback={<CustomerLoading />}>
+      <Card />
+    </Suspense>
+  );
+}
+
+async function Card() {
+  const data = await getCardData();
+  return (
+    <CustomerShell nav>
+      <CustomerCard data={data} />
+    </CustomerShell>
+  );
 }

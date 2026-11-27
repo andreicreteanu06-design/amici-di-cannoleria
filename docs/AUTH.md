@@ -1,6 +1,6 @@
 # Authentication and authorization
 
-Employees sign in individually with email and password (Supabase Auth). Customers do not sign in (Phase 4 decides how they reach their card).
+Employees sign in individually with email and password (Supabase Auth). Customers sign in separately with a phone OTP; that flow is described in [CUSTOMER.md](CUSTOMER.md). An Auth account alone grants nothing: rights come from an active `employees` row or an active, linked `customers` row.
 
 ## How a request is checked
 
@@ -23,18 +23,23 @@ Pages that read the session render behind `<Suspense>` (required by Cache Compon
 
 There is no employee management screen yet (planned for the owner dashboard). Until then:
 
-1. Supabase dashboard → Authentication → Users → **Add user** (email + password, auto-confirm).
-2. SQL editor:
+1. SQL editor: allow the email (required by the sign-up hook, see below):
+   ```sql
+   insert into private.staff_signup_allowlist (email) values ('nume@exemplu.ro');  -- lower case
+   ```
+2. Supabase dashboard → Authentication → Users → **Add user** (email + password, auto-confirm).
+3. SQL editor:
    ```sql
    insert into public.employees (auth_user_id, display_name, role)
-   values ('<user id from step 1>', 'Nume Prenume', 'staff');  -- or 'admin' for the owner
+   values ('<user id from step 2>', 'Nume Prenume', 'staff');  -- or 'admin' for the owner
    ```
-3. To remove access: `update public.employees set status = 'disabled' where id = '<employee id>';`
+4. To remove access: `update public.employees set status = 'disabled' where id = '<employee id>';`
 
 ## Supabase project settings (required)
 
-- Authentication → Sign In / Providers → **disable "Allow new users to sign up"**. Self-registered users would get no data (RLS), but they should not exist.
-- Keep email confirmation on; create employees from the dashboard.
+- **"Allow new users to sign up" must stay ON**, because customer phone OTP creates the Auth user on first sign-in (Phase 4). This replaces the Phase 3 advice to switch it off.
+- **Enable the Before User Created hook** (Authentication → Hooks → Postgres → `private.hook_before_user_created`, migration 500). It allows only phone sign-ups and emails on `private.staff_signup_allowlist`; any other email, OAuth or anonymous sign-up is rejected with 403. Without the hook, anyone could create an email/password account; it would get no data (RLS), but it should not exist.
+- Keep email confirmation on and anonymous sign-ins off.
 - Authentication → URL Configuration → Site URL = the deployed app URL.
 - Consider a shorter JWT expiry (Settings → JWT, default 3600 s): signing out revokes the refresh token, but an already issued access token stays valid until it expires. Disabled employees are blocked regardless.
 
@@ -45,6 +50,9 @@ There is no employee management screen yet (planned for the owner dashboard). Un
 | `tests/unit/auth.mocked.test.ts` | **Mocked** Supabase client | Vitest, no network. Page guard, sign-in/sign-out actions, proxy redirects |
 | `tests/db/authorization.test.ts` | Real PostgreSQL 17, **simulated** Supabase JWT claims | Function privileges, `search_path`, forged role claims, self-promotion, disabled employees |
 | `tests/integration/supabase-auth.test.ts` | **Real** Supabase Auth + PostgREST | Skipped unless `SUPABASE_INTEGRATION=1` and `.env.local` is filled. Development project only |
+| `tests/db/signup-hook.test.ts` | Real PostgreSQL 17 | Before User Created hook: phone and allowlisted emails only |
+
+Customer authentication tests are listed in [CUSTOMER.md](CUSTOMER.md#tests).
 
 ```bash
 npm test                                   # mocked + database tests

@@ -7,6 +7,8 @@ PostgreSQL (Supabase). Schema in `supabase/migrations/`, applied in filename ord
 | `20261127000100_core_schema.sql` | Tables, constraints, indexes, append-only guards, config audit triggers |
 | `20261127000200_ledger_functions.sql` | `calculate_stamp_balance`, `award_stamp`, `redeem_reward`, `reverse_stamp_transaction` |
 | `20261127000300_rls_and_grants.sql` | Privileges and Row Level Security |
+| `20261127000400_customer_access.sql` | `customers.auth_user_id`, customer read policies, `register_customer`, `set_marketing_consent` (see CUSTOMER.md) |
+| `20261127000500_signup_hook.sql` | `private.staff_signup_allowlist`, `private.hook_before_user_created` Auth hook (see CUSTOMER.md) |
 
 `supabase/seed.sql` is for local development only (fictional customers and a draft program).
 
@@ -85,6 +87,8 @@ Errors: `not_authorized`, `reason_required`, `idempotency_key_required`, `transa
 | --- | --- | --- |
 | `anon` (not signed in) | none | none |
 | `authenticated`, not an employee or disabled | grant exists, RLS returns no rows | ledger functions raise `not_authorized` |
+| active customer (phone verified, linked `customers` row) | own profile, cards, ledger, redemptions, consents; live program and its active rewards | `calculate_stamp_balance` (own card), `register_customer`, `set_marketing_consent`; ledger functions raise `not_authorized` |
+| `supabase_auth_admin` (Supabase Auth) | `private.staff_signup_allowlist` (read) | `private.hook_before_user_created` |
 | active `staff` | read operational tables | `calculate_stamp_balance`, `award_stamp`, `redeem_reward` |
 | active `admin` (owner) | the above plus `consents`, `audit_logs` | the above plus `reverse_stamp_transaction` |
 | `service_role` (secret key) | everything, bypasses RLS | all; the ledger functions still need an employee session |
@@ -93,7 +97,7 @@ The ledger functions are `SECURITY DEFINER` and identify the caller with `auth.u
 
 ## Not in Phase 2 (decided later)
 
-- Customer registration, consent capture and the signup bonus (Phase 4): there is no write path yet.
+- The signup bonus: `register_customer` (Phase 4) does not award it yet; it needs an owner decision and an active program.
 - Owner configuration of programs and rewards from the dashboard (Phase 6): today only the database owner can edit them.
 - Referral rewards and offers logic.
 - GDPR erasure (anonymizing a customer while keeping the ledger).
@@ -104,7 +108,7 @@ The ledger functions are `SECURITY DEFINER` and identify the caller with `auth.u
 npm test
 ```
 
-Runs `tests/db/*.test.ts` with Vitest against a real PostgreSQL 17 server started from the `embedded-postgres` package (data in `.pgdata-test/`, deleted afterwards). `tests/db/supabase-stub.sql` recreates what Supabase provides (API roles, `auth.uid()`, default privileges) so RLS and grants are tested as they will run. Each test gets a fresh copy of the migrated database.
+Runs `tests/db/*.test.ts` (and the unit tests) with Vitest against a real PostgreSQL 17 server started from the `embedded-postgres` package (data in `.pgdata-test/`, deleted afterwards). `tests/db/supabase-stub.sql` recreates what Supabase provides (API roles, `auth.uid()`, default privileges) so RLS and grants are tested as they will run. Each test gets a fresh copy of the migrated database.
 
 Not covered by the local tests: Supabase-specific behaviour beyond the stub (PostgREST, real JWTs). Run the migrations on a Supabase development project before going live.
 
