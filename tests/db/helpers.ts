@@ -1,0 +1,225 @@
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { inject } from "vitest";
+
+/** Test helpers: a fresh database per test, role switching, and fixtures inserted as the database owner. */
+
+const TEMPLATE_DB = "amici_template";
+const conn = () => ({ host: "localhost", port: inject("pgPort"), user: "postgres", password: "postgres" });
+
+export type Db = { pool: Pool; drop: () => Promise<void> };
+
+export async function freshDb(): Promise<Db> {
+  const name = `t_${randomUUID().replaceAll("-", "")}`;
+  const admin = new Pool({ ...conn(), database: "postgres", max: 1 });
+  await admin.query(`create database ${name} template ${TEMPLATE_DB}`);
+  const pool = new Pool({ ...conn(), database: name, max: 20 });
+  return {
+    pool,
+    drop: async () => {
+      await pool.end();
+      await admin.query(`drop database ${name} with (force)`);
+      await admin.end();
+    },
+  };
+}
+
+/**
+ * Runs one statement as an API role, the way Supabase/PostgREST does:
+ * SET LOCAL ROLE plus JWT claims, inside a transaction.
+ * authUid = null runs as `anon`.
+ */
+export async function asUser<T = Record<string, unknown>>(
+  db: Db,
+  authUid: string | null,
+  sql: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  const client = await db.pool.connect();
+  try {
+    await client.query("begin");
+    await client.query(`set local role ${authUid ? "authenticated" : "anon"}`);
+    if (authUid) {
+      await client.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify({ sub: authUid, role: "authenticated" }),
+      ]);
+    }
+    const result = await client.query(sql, params);
+    await client.query("commit");
+    return result.rows as T[];
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Opens a transaction as an employee and leaves it open, so a test can run a
+ * second call while the first still holds its locks. Call commit() to finish.
+ */
+export async function openTx(db: Db, authUid: string) {
+  const client = await db.pool.connect();
+  await client.query("begin");
+  await client.query("set local role authenticated");
+  await client.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: authUid, role: "authenticated" })]);
+  return {
+    query: (sql: string, params: unknown[] = []) => client.query(sql, params),
+    commit: async () => {
+      await client.query("commit");
+      client.release();
+    },
+  };
+}
+
+/** Resolves to "pending" if the promise has not settled within ms. */
+export async function stateAfter(promise: Promise<unknown>, ms: number) {
+  return Promise.race([
+    promise.then(
+      () => "fulfilled",
+      () => "rejected",
+    ),
+    new Promise((resolve) => setTimeout(() => resolve("pending"), ms)),
+  ]);
+}
+
+// ---------- fixtures (run as the database owner, bypassing RLS) ----------
+
+export async function createEmployee(db: Db, role: "admin" | "staff" = "staff", status = "active") {
+  const authUid = randomUUID();
+  await db.pool.query("insert into auth.users (id, email) values ($1, $2)", [authUid, `${authUid}@test.local`]);
+  const { rows } = await db.pool.query(
+    "insert into public.employees (auth_user_id, display_name, role, status) values ($1, $2, $3, $4) returning id",
+    [authUid, `Test ${role}`, role, status],
+  );
+  return { authUid, employeeId: rows[0].id as string };
+}
+
+export type ProgramOptions = {
+  stamp_threshold?: number;
+  min_receipt_amount?: number | null;
+  stamp_inactivity_expiry_days?: number | null;
+  min_minutes_between_stamps?: number | null;
+  double_stamp_schedule?: unknown[];
+  required_stamps?: number;
+};
+
+/** Creates an approved, active program with one active reward. */
+export async function createActiveProgram(db: Db, opts: ProgramOptions = {}) {
+  const owner = await createEmployee(db, "admin");
+  const { rows: p } = await db.pool.query(
+    `insert into public.loyalty_programs
+       (name, stamp_threshold, min_receipt_amount, stamp_inactivity_expiry_days, min_minutes_between_stamps, double_stamp_schedule)
+     values ('Test program', $1, $2, $3, $4, $5) returning id`,
+    [
+      opts.stamp_threshold ?? 5,
+      opts.min_receipt_amount ?? null,
+      opts.stamp_inactivity_expiry_days ?? null,
+      opts.min_minutes_between_stamps ?? null,
+      JSON.stringify(opts.double_stamp_schedule ?? []),
+    ],
+  );
+  const programId = p[0].id as string;
+  const rewardId = await createReward(db, programId, { required_stamps: opts.required_stamps ?? 3 });
+  await db.pool.query(
+    "update public.loyalty_programs set status = 'active', approved_by = $2, approved_at = now() where id = $1",
+    [programId, owner.employeeId],
+  );
+  return { programId, rewardId, owner };
+}
+
+export async function createReward(
+  db: Db,
+  programId: string,
+  opts: { required_stamps?: number; is_active?: boolean; valid_from?: string | null; valid_until?: string | null } = {},
+) {
+  const { rows } = await db.pool.query(
+    `insert into public.rewards (program_id, name, description, required_stamps, is_active, valid_from, valid_until)
+     values ($1, 'Test reward', 'For tests', $2, $3, $4, $5) returning id`,
+    [programId, opts.required_stamps ?? 3, opts.is_active ?? true, opts.valid_from ?? null, opts.valid_until ?? null],
+  );
+  return rows[0].id as string;
+}
+
+let phoneCounter = 0;
+export async function createCard(db: Db, cardStatus = "active", customerStatus = "active") {
+  phoneCounter += 1;
+  const phone = `+4072${String(phoneCounter).padStart(7, "0")}`;
+  const { rows: c } = await db.pool.query(
+    "insert into public.customers (full_name, phone_e164, status) values ('Test Customer', $1, $2) returning id",
+    [phone, customerStatus],
+  );
+  const { rows: k } = await db.pool.query(
+    "insert into public.loyalty_cards (customer_id, status) values ($1, $2) returning id, qr_token",
+    [c[0].id, cardStatus],
+  );
+  return { customerId: c[0].id as string, cardId: k[0].id as string, qrToken: k[0].qr_token as string };
+}
+
+/** Inserts a ledger row directly (owner only), e.g. to backdate history. */
+export async function insertTx(
+  db: Db,
+  cardId: string,
+  programId: string,
+  type: string,
+  delta: number,
+  createdAt = new Date(),
+) {
+  const { rows } = await db.pool.query(
+    `insert into public.stamp_transactions (card_id, program_id, type, delta, idempotency_key, created_at)
+     values ($1, $2, $3, $4, $5, $6) returning id`,
+    [cardId, programId, type, delta, randomUUID(), createdAt],
+  );
+  return rows[0].id as string;
+}
+
+// ---------- calls to the database API, as a signed-in employee ----------
+
+export type AwardResult = { transaction_id: string; stamps_awarded: number; balance: number; duplicate: boolean };
+export type RedeemResult = { redemption_id: string; redemption_reference: string; balance: number; duplicate: boolean };
+export type ReverseResult = { transaction_id: string; balance: number; duplicate: boolean };
+
+export async function award(
+  db: Db,
+  authUid: string,
+  qrToken: string,
+  opts: { key?: string; receipt?: number | null; visit?: string | null } = {},
+): Promise<AwardResult> {
+  const rows = await asUser<{ r: AwardResult }>(db, authUid, "select public.award_stamp($1, $2, $3, $4) as r", [
+    qrToken,
+    opts.key ?? randomUUID(),
+    opts.receipt ?? null,
+    opts.visit ?? null,
+  ]);
+  return rows[0].r;
+}
+
+export async function redeem(db: Db, authUid: string, qrToken: string, rewardId: string, key = randomUUID()) {
+  const rows = await asUser<{ r: RedeemResult }>(db, authUid, "select public.redeem_reward($1, $2, $3) as r", [
+    qrToken,
+    rewardId,
+    key,
+  ]);
+  return rows[0].r;
+}
+
+export async function reverse(db: Db, authUid: string, transactionId: string, reason: string | null, key = randomUUID()) {
+  const rows = await asUser<{ r: ReverseResult }>(
+    db,
+    authUid,
+    "select public.reverse_stamp_transaction($1, $2, $3) as r",
+    [transactionId, reason, key],
+  );
+  return rows[0].r;
+}
+
+export async function balance(db: Db, cardId: string): Promise<number> {
+  const { rows } = await db.pool.query("select public.calculate_stamp_balance($1) as b", [cardId]);
+  return rows[0].b as number;
+}
+
+export async function count(db: Db, sql: string, params: unknown[] = []): Promise<number> {
+  const { rows } = await db.pool.query(`select count(*)::int as n from (${sql}) q`, params);
+  return rows[0].n as number;
+}

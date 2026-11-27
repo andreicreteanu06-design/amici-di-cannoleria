@@ -22,22 +22,25 @@ src/
       client.ts             Browser client (publishable key, RLS applies)
       server.ts             Server client acting as the signed-in user (RLS applies)
       admin.ts              Secret-key client, bypasses RLS, server-only
-docs/                       This file and later decision notes
+supabase/
+  migrations/               SQL schema, RLS policies, ledger functions (see DATABASE.md)
+  seed.sql                  Development-only data
+tests/db/                   Database tests (Vitest + embedded PostgreSQL 17)
+docs/                       This file, DATABASE.md
 public/brand/               Brand assets supplied by the client
 ```
 
 Added in later phases, when there is real code for them:
 
-- `src/lib/loyalty/` – loyalty business logic (stamps, rewards, redemptions). Pure TypeScript plus calls to Postgres functions; no React.
+- `src/lib/loyalty/` – server code that validates input with Zod and calls the ledger functions; no React.
 - `src/lib/wallet/` – Apple Wallet and Google Wallet pass generation and updates.
-- `supabase/migrations/` – SQL schema, Row Level Security policies, Postgres functions.
 - `src/proxy.ts` – Supabase session refresh and route protection (Next.js 16 renamed `middleware.ts` to `proxy.ts`).
 
 ## Rules
 
 1. **Business logic lives in `lib/`, not in components.** Pages call `lib/` functions or Server Actions; components only render.
 2. **Loyalty balances are never written by the client.** The browser can only read through RLS. Stamps and redemptions go through server code that validates input with Zod, checks the caller's role, then calls a Postgres function that does the change in one transaction.
-3. **Balances are derived from an append-only transaction log**, not stored as an editable number. Corrections are new reversing transactions. (Implemented in the schema phase.)
+3. **Balances are derived from an append-only transaction log**, not stored as an editable number. Corrections are new reversing transactions. The ledger functions identify the employee from their own Supabase session, so call them with `lib/supabase/server.ts`, never with the secret key.
 4. **Secrets stay on the server.** Only `NEXT_PUBLIC_*` variables reach the browser. `lib/supabase/admin.ts` imports `server-only`, so importing it from client code fails the build (verified in Phase 1).
 5. **Use the least-privileged client.** Prefer `server.ts` (user session + RLS). Use `admin.ts` only after the caller's identity and role have been checked, for operations RLS cannot express.
 6. **Validate at every trust boundary with Zod**: form input, route handler bodies, query parameters, environment variables.
@@ -57,8 +60,8 @@ Supabase (EU region): Postgres + Auth
 
 ## Phases
 
-1. Foundation (this phase): project, structure, Supabase clients, env, docs.
-2. Database: schema, migrations, RLS, Postgres functions for stamp and redeem, tests.
+1. Foundation (done): project, structure, Supabase clients, env, docs.
+2. Database (done): schema, migrations, RLS, ledger functions, tests. See DATABASE.md.
 3. Staff authentication and roles (`admin`, `staff`).
 4. Customer registration and web loyalty card.
 5. Staff screen: scan, stamp, redeem.

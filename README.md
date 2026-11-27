@@ -2,7 +2,7 @@
 
 Digital loyalty pilot for **Cannoleria Titulescu**, Bucharest. One location, mobile web for customers, wallet passes later. Not a multi-tenant SaaS.
 
-Status: **Phase 1 – project foundation.** No business functionality yet (no loyalty rules, no database schema, no auth, no wallet).
+Status: **Phase 2 – database and security done.** Schema, RLS and ledger functions are tested; no UI, auth flow or wallet yet. The loyalty program stays in draft until the owner configures and approves its rules.
 
 ## Stack
 
@@ -43,6 +43,7 @@ Never prefix the secret key with `NEXT_PUBLIC_`, and never commit `.env.local`. 
 | `npm start` | Serve the production build |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript check, no output |
+| `npm test` | Database tests on a throwaway local PostgreSQL 17 (no Docker, no Supabase account needed) |
 
 ## Routes (Phase 1)
 
@@ -54,7 +55,7 @@ Never prefix the secret key with `NEXT_PUBLIC_`, and never commit `.env.local`. 
 | `/admin` | Owner dashboard | placeholder |
 | `/api/health` | Liveness + "is Supabase configured" (never returns values) | works |
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the structure and the rules the code follows.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the structure and rules, and [docs/DATABASE.md](docs/DATABASE.md) for the schema, functions, security model and how to apply migrations to Supabase.
 
 ## Brand assets
 
