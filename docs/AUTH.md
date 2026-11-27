@@ -23,22 +23,19 @@ Pages that read the session render behind `<Suspense>` (required by Cache Compon
 
 There is no employee management screen yet (planned for the owner dashboard). Until then:
 
-1. SQL editor: allow the email (required by the sign-up hook, see below):
-   ```sql
-   insert into private.staff_signup_allowlist (email) values ('nume@exemplu.ro');  -- lower case
-   ```
-2. Supabase dashboard → Authentication → Users → **Add user** (email + password, auto-confirm).
-3. SQL editor:
+1. Supabase dashboard → Authentication → Users → **Add user → Create new user** (email + password, auto-confirm). This uses the Admin API, which does not run the sign-up hook. Do not use "Invite user": the hook rejects it.
+   If it says the email already exists, do **not** link that existing user: someone else may have created it. Check it first.
+2. SQL editor:
    ```sql
    insert into public.employees (auth_user_id, display_name, role)
-   values ('<user id from step 2>', 'Nume Prenume', 'staff');  -- or 'admin' for the owner
+   values ('<user id from step 1>', 'Nume Prenume', 'staff');  -- or 'admin' for the owner
    ```
-4. To remove access: `update public.employees set status = 'disabled' where id = '<employee id>';`
+3. To remove access: `update public.employees set status = 'disabled' where id = '<employee id>';`
 
 ## Supabase project settings (required)
 
 - **"Allow new users to sign up" must stay ON**, because customer phone OTP creates the Auth user on first sign-in (Phase 4). This replaces the Phase 3 advice to switch it off.
-- **Enable the Before User Created hook** (Authentication → Hooks → Postgres → `private.hook_before_user_created`, migration 500). It allows only phone sign-ups and emails on `private.staff_signup_allowlist`; any other email, OAuth or anonymous sign-up is rejected with 403. Without the hook, anyone could create an email/password account; it would get no data (RLS), but it should not exist.
+- **Enable the Before User Created hook** (Authentication → Hooks → Postgres → `private.hook_before_user_created`, migration 500). Since migration 600 it allows only phone sign-ups; every email, invite, OAuth, SSO, Web3 or anonymous sign-up is rejected with 403. Without the hook, anyone could create an email/password account; it would get no data (RLS), but it should not exist. Which flows call the hook: [CUSTOMER.md](CUSTOMER.md#which-account-creation-flows-call-the-sign-up-hook).
 - Keep email confirmation on and anonymous sign-ins off.
 - Authentication → URL Configuration → Site URL = the deployed app URL.
 - Consider a shorter JWT expiry (Settings → JWT, default 3600 s): signing out revokes the refresh token, but an already issued access token stays valid until it expires. Disabled employees are blocked regardless.
@@ -50,7 +47,7 @@ There is no employee management screen yet (planned for the owner dashboard). Un
 | `tests/unit/auth.mocked.test.ts` | **Mocked** Supabase client | Vitest, no network. Page guard, sign-in/sign-out actions, proxy redirects |
 | `tests/db/authorization.test.ts` | Real PostgreSQL 17, **simulated** Supabase JWT claims | Function privileges, `search_path`, forged role claims, self-promotion, disabled employees |
 | `tests/integration/supabase-auth.test.ts` | **Real** Supabase Auth + PostgREST | Skipped unless `SUPABASE_INTEGRATION=1` and `.env.local` is filled. Development project only |
-| `tests/db/signup-hook.test.ts` | Real PostgreSQL 17 | Before User Created hook: phone and allowlisted emails only |
+| `tests/db/signup-hook.test.ts` | Real PostgreSQL 17 | Before User Created hook: phone sign-ups only |
 
 Customer authentication tests are listed in [CUSTOMER.md](CUSTOMER.md#tests).
 

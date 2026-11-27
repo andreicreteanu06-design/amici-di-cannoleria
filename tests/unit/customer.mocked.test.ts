@@ -27,6 +27,7 @@ function fakeSupabase(
     otpError?: { message: string; status?: number };
     verifyError?: boolean;
     rpcError?: string;
+    rpcData?: Record<string, unknown>;
   } = {},
 ) {
   const calls = {
@@ -62,7 +63,7 @@ function fakeSupabase(
     from: () => query,
     rpc: async (name: string, args: Record<string, unknown>) => {
       calls.rpc.push([name, args]);
-      return opts.rpcError ? { data: null, error: { message: opts.rpcError } } : { data: { marketing: true }, error: null };
+      return opts.rpcError ? { data: null, error: { message: opts.rpcError } } : { data: opts.rpcData ?? { marketing: true }, error: null };
     },
   };
   vi.mocked(createClient).mockResolvedValue(client as never);
@@ -130,6 +131,18 @@ describe("sending the verification code [mocked]", () => {
     expect(state.errors.form).toBe("Nu am putut trimite codul acum. Încearcă din nou în câteva minute.");
   });
 
+  it("passes a CAPTCHA token from a Turnstile or hCaptcha widget to Supabase, and nothing when there is none", async () => {
+    const client = fakeSupabase();
+    await phoneStep(initial("register"), form({ ...registration, "cf-turnstile-response": "turnstile-token" }));
+    await phoneStep(initial("login"), form({ intent: "send", mode: "login", phone: "0722123456", "h-captcha-response": "hcaptcha-token" }));
+    await phoneStep(initial("register"), form(registration));
+    expect(client.calls.otp.map((c) => (c as { options: { captchaToken?: string } }).options.captchaToken)).toEqual([
+      "turnstile-token",
+      "hcaptcha-token",
+      undefined,
+    ]);
+  });
+
   it("asks the customer to wait when Supabase rate-limits", async () => {
     fakeSupabase({ otpError: { message: "For security purposes...", status: 429 } });
     const state = await phoneStep(initial("register"), form(registration));
@@ -187,9 +200,16 @@ describe("verifying the code [mocked]", () => {
   });
 
   it("explains database refusals in Romanian", async () => {
-    fakeSupabase({ sub: "user-1", rpcError: "email_in_use" });
-    const state = await phoneStep(initial("register"), form({ ...verify, email: "a@b.ro" }));
-    expect(state.errors.form).toBe("Adresa de email este deja folosită. Lasă câmpul gol sau folosește altă adresă.");
+    fakeSupabase({ sub: "user-1", rpcError: "consent_version_mismatch" });
+    const state = await phoneStep(initial("register"), form(verify));
+    expect(state.errors.form).toBe("Textele programului au fost actualizate. Reîncarcă pagina și încearcă din nou.");
+  });
+
+  it("finishes registration when the email could not be saved, without saying whose it is", async () => {
+    fakeSupabase({ sub: "user-1", rpcData: { customer_id: "c1", card_id: "k1", created: true, email_saved: false } });
+    expect(await redirectedTo(() => phoneStep(initial("register"), form({ ...verify, email: "a@b.ro" })))).toBe("/inscriere/gata?email=0");
+    fakeSupabase({ sub: "user-1", rpcData: { customer_id: "c1", card_id: "k1", created: true, email_saved: true } });
+    expect(await redirectedTo(() => phoneStep(initial("register"), form({ ...verify, email: "a@b.ro" })))).toBe("/inscriere/gata");
   });
 
   it("sends a returning customer to their card after sign-in", async () => {

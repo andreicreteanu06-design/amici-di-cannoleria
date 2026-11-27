@@ -51,7 +51,7 @@ describe("row level security", () => {
     await createCard(db);
     const stranger = crypto.randomUUID();
     expect(await asUser(db, stranger, "select * from public.customers")).toEqual([]);
-    expect(await asUser(db, stranger, "select * from public.loyalty_cards")).toEqual([]);
+    expect(await asUser(db, stranger, "select id from public.loyalty_cards")).toEqual([]);
   });
 
   it("shows nothing to a disabled employee", async () => {
@@ -64,7 +64,7 @@ describe("row level security", () => {
     await createCard(db);
     const { authUid } = await createEmployee(db, "staff");
     expect(await asUser(db, authUid, "select * from public.customers")).toHaveLength(1);
-    expect(await asUser(db, authUid, "select * from public.loyalty_cards")).toHaveLength(1);
+    expect(await asUser(db, authUid, "select id, status from public.loyalty_cards")).toHaveLength(1);
     await db.pool.query(
       "insert into public.audit_logs (action, target_table) values ('test', 'customers')",
     );

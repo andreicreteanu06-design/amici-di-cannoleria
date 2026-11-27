@@ -12,6 +12,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
+import { CONSENT_VERSIONS } from "@/lib/registration";
 
 try {
   process.loadEnvFile(".env.local");
@@ -40,13 +41,19 @@ async function registerCustomer(client: SupabaseClient) {
     p_full_name: "Integration Test",
     p_email: null,
     p_accept_terms: true,
-    p_terms_version: "integration-test",
-    p_privacy_version: "integration-test",
+    p_terms_version: CONSENT_VERSIONS.program_terms,
+    p_privacy_version: CONSENT_VERSIONS.privacy_notice,
     p_marketing: false,
-    p_marketing_version: "integration-test",
+    p_marketing_version: CONSENT_VERSIONS.marketing,
   });
   if (error) throw error;
   return data as { customer_id: string; card_id: string; created: boolean };
+}
+
+async function myCard(client: SupabaseClient) {
+  const { data, error } = await client.rpc("get_my_card");
+  if (error) throw error;
+  return data as { card: { id: string; qr_token: string } | null; balance: number; transactions: Record<string, unknown>[] };
 }
 
 describe.skipIf(!configured)("customer phone OTP + RLS [real integration]", () => {
@@ -68,9 +75,12 @@ describe.skipIf(!configured)("customer phone OTP + RLS [real integration]", () =
     const again = await registerCustomer(client);
     expect(again).toMatchObject({ customer_id: first.customer_id, card_id: first.card_id, created: false });
 
-    const { data: cards } = await client.from("loyalty_cards").select("id, qr_token");
-    expect(cards).toHaveLength(1);
-    expect(cards![0].qr_token).toMatch(/^[0-9a-f]{64}$/);
+    const mine = await myCard(client);
+    expect(mine.card?.id).toBe(first.card_id);
+    expect(mine.card?.qr_token).toMatch(/^[0-9a-f]{64}$/);
+    for (const tx of mine.transactions) expect(Object.keys(tx).sort()).toEqual(["created_at", "delta", "id", "type"]);
+    // The token column is not readable through the Data API, not even for the own card.
+    expect((await client.from("loyalty_cards").select("qr_token")).error?.message).toMatch(/permission denied/);
     const { data: customers } = await client.from("customers").select("id");
     expect(customers).toEqual([{ id: first.customer_id }]);
   });
@@ -78,7 +88,7 @@ describe.skipIf(!configured)("customer phone OTP + RLS [real integration]", () =
   it("refuses stamps, redemptions and direct ledger writes from a customer", async () => {
     const client = await signInWithPhone(env.SUPABASE_TEST_PHONE!, env.SUPABASE_TEST_OTP!);
     const { card_id } = await registerCustomer(client);
-    const { data: card } = await client.from("loyalty_cards").select("qr_token").eq("id", card_id).single();
+    const card = (await myCard(client)).card;
     const award = await client.rpc("award_stamp", { p_qr_token: card!.qr_token, p_idempotency_key: randomUUID() });
     expect(award.error?.message).toMatch(/not_authorized/);
     const redeem = await client.rpc("redeem_reward", { p_qr_token: card!.qr_token, p_reward_id: randomUUID(), p_idempotency_key: randomUUID() });
@@ -90,16 +100,33 @@ describe.skipIf(!configured)("customer phone OTP + RLS [real integration]", () =
   it("records marketing consent and its withdrawal", async () => {
     const client = await signInWithPhone(env.SUPABASE_TEST_PHONE!, env.SUPABASE_TEST_OTP!);
     await registerCustomer(client);
-    expect((await client.rpc("set_marketing_consent", { p_granted: true, p_text_version: "integration-test" })).error).toBeNull();
-    expect((await client.rpc("set_marketing_consent", { p_granted: false, p_text_version: "integration-test" })).error).toBeNull();
+    const version = CONSENT_VERSIONS.marketing;
+    expect((await client.rpc("set_marketing_consent", { p_granted: true, p_text_version: "v999" })).error?.message).toMatch(
+      /consent_version_mismatch/,
+    );
+    expect((await client.rpc("set_marketing_consent", { p_granted: true, p_text_version: version })).error).toBeNull();
+    expect((await client.rpc("set_marketing_consent", { p_granted: false, p_text_version: version })).error).toBeNull();
     const { data } = await client.from("consents").select("status").eq("purpose", "marketing").order("created_at", { ascending: false }).limit(1);
     expect(data).toEqual([{ status: "revoked" }]);
   });
 
-  it("rejects email self-sign-up (Before User Created hook enabled)", async () => {
+  it("rejects email and anonymous self-sign-up (Before User Created hook enabled)", async () => {
     const client = createClient(url!, key!, noSession);
     const { error } = await client.auth.signUp({ email: `it-${randomUUID()}@example.test`, password: `${randomUUID()}Aa1!` });
     expect(error).not.toBeNull();
+    expect((await client.auth.signInAnonymously()).error).not.toBeNull();
+  });
+
+  // Staff accounts are created with the Admin API, which Supabase Auth does not run the hook for.
+  it.skipIf(!env.SUPABASE_SECRET_KEY)("still lets the Admin API create a staff email account (hook not called there)", async () => {
+    const admin = createClient(url!, env.SUPABASE_SECRET_KEY!, noSession);
+    const { data, error } = await admin.auth.admin.createUser({
+      email: `it-staff-${randomUUID()}@example.test`,
+      password: `${randomUUID()}Aa1!`,
+      email_confirm: true,
+    });
+    expect(error).toBeNull();
+    await admin.auth.admin.deleteUser(data.user!.id); // never linked to an employees row
   });
 
   it.skipIf(!secondCustomer)("keeps two customers' cards and ledgers apart", async () => {

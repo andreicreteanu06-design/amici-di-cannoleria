@@ -27,8 +27,9 @@ code step ──► phoneStep(verify) ── verifyOtp(phone, code, 'sms') ─�
 /card/intrare ──► same two steps without the profile fields ──► /card, or /inscriere if there is no card yet
 ```
 
-- The form is validated on every step (`src/lib/registration.ts`); only the listed fields are read. Consent text versions come from `CONSENT_VERSIONS` on the server, never from the browser.
+- The form is validated on every step (`src/lib/registration.ts`); only the listed fields are read. Consent text versions are decided by the database (`private.consent_text_versions`): `register_customer` and `set_marketing_consent` refuse any other version (`consent_version_mismatch`), including from callers that skip the app. The app sends `CONSENT_VERSIONS`, which a test keeps equal to the database values.
 - **No account enumeration before verification.** Sending a code gives the same answer for every number (sign-in also uses `shouldCreateUser: true`). Only after a correct code does the user learn whether a card exists, and by then they have proved they own the number.
+- **Email already used by another customer.** Registration succeeds without the email (`email_saved: false`, the success page says the email was not saved). It never says the address belongs to someone, so a verified phone cannot be used to test emails. The once-per-phone signal (saved or not) remains, because emails are unique.
 - **Duplicates.** `phone_e164` is unique and `customers.auth_user_id` is unique. Registering again with the same phone returns the existing customer and card (`created: false`); an existing customer row with that phone and no account (e.g. created by staff) is linked instead of duplicated. Concurrent calls are serialized with an advisory lock.
 - Re-registering does not overwrite the stored name or email (no profile editing yet). Unticking marketing on re-registration records a withdrawal if marketing was granted.
 
@@ -49,34 +50,36 @@ code step ──► phoneStep(verify) ── verifyOtp(phone, code, 'sms') ─�
 - A customer opening `/staff` or `/admin` has no employee row → redirected to `/login`.
 - `src/lib/supabase/admin.ts` (secret key) is not used anywhere in the customer flow.
 
-## Database changes (migrations 400 and 500)
+## Database changes (migrations 400, 500 and 600)
 
 | Object | Purpose |
 | --- | --- |
 | `customers.auth_user_id` (unique, FK `auth.users`, `on delete set null`) | Link to the verified Auth account. Deleting the Auth user unlinks the profile and keeps the ledger. |
 | `private.current_customer_id()` | RLS helper: the caller's active customer id |
-| `register_customer(p_full_name, p_email, p_accept_terms, p_terms_version, p_privacy_version, p_marketing, p_marketing_version) → {customer_id, card_id, created}` | Registration. Errors: `not_authorized`, `not_allowed` (employee account), `phone_not_verified`, `terms_required`, `consent_version_required`, `phone_conflict`, `email_in_use`, `customer_not_active`, `card_not_active` |
-| `set_marketing_consent(p_granted, p_text_version) → {marketing}` | Grant / withdraw marketing. Errors: `not_a_customer`, `invalid_input` |
-| `private.staff_signup_allowlist`, `private.hook_before_user_created(event)` | Restricts Auth account creation (see below) |
+| `register_customer(p_full_name, p_email, p_accept_terms, p_terms_version, p_privacy_version, p_marketing, p_marketing_version) → {customer_id, card_id, created, email_saved}` | Registration. Errors: `not_authorized`, `not_allowed` (employee account), `phone_not_verified`, `terms_required`, `consent_version_mismatch`, `phone_conflict`, `customer_not_active`, `card_not_active` |
+| `set_marketing_consent(p_granted, p_text_version) → {marketing}` | Grant / withdraw marketing. Errors: `not_a_customer`, `invalid_input`, `consent_version_mismatch` |
+| `get_my_card() → {card: {id, qr_token, created_at} \| null, balance, transactions: [{id, type, delta, created_at}]}` | The caller's active card, balance and last 10 movements; the only way customers read card and ledger data (600) |
+| `rotate_card_qr_token(p_card_id) → {card_id}` | New QR token for an active card; the card's customer or the owner (600). Errors: `not_authorized` (also for unknown ids), `card_not_active` |
+| `private.consent_text_versions`, `private.require_consent_version()` | Current version per consent text (600); not readable through the API |
+| `private.hook_before_user_created(event)` | Restricts Auth account creation to phone sign-ups (500, narrowed in 600) |
 
-Phase 2 and 3 tables, functions and policies are unchanged.
+Phase 2 and 3 migrations are unchanged; migration 600 narrows what Phase 4 opened.
 
-### RLS policies added (all `SELECT`, `to authenticated`)
+### Customer read access (all `SELECT`, `to authenticated`)
 
 | Table | Customer sees |
 | --- | --- |
 | `customers` | own row |
-| `loyalty_cards` | own cards |
-| `stamp_transactions`, `reward_redemptions` | rows of own cards |
 | `consents` | own consent history |
 | `loyalty_programs` | programs with status `active` or `paused` (never `draft`) |
 | `rewards` | active rewards of a non-draft program |
+| `loyalty_cards`, `stamp_transactions`, `reward_redemptions` | **nothing** through the tables: these rows carry employee ids, receipt amounts, visit references and idempotency keys. Use `get_my_card()`. |
 
-They are added to the employee policies (Postgres OR-s permissive policies), so employee access is unchanged. Customers still have **no** `INSERT/UPDATE/DELETE` on any table; their only writes are the two functions above. They cannot see `employees`, `audit_logs`, `offers` or `referrals`.
+They are added to the employee policies (Postgres OR-s permissive policies), so employee access is unchanged. Customers still have **no** `INSERT/UPDATE/DELETE` on any table; their only writes are `register_customer`, `set_marketing_consent` and `rotate_card_qr_token`. They cannot see `employees`, `audit_logs`, `offers` or `referrals`.
 
 ## The card page
 
-- All numbers come from the database with the customer's own session: balance from `calculate_stamp_balance`, threshold and expiry from the live program, rewards from `rewards`. Nothing is hardcoded (`src/lib/card-view.ts`).
+- All numbers come from the database with the customer's own session: card and balance from `get_my_card()`, threshold and expiry from the live program, rewards from `rewards`. Nothing is hardcoded (`src/lib/card-view.ts`).
 - No live program (draft): "Programul de fidelitate se pregătește…", no progress, no rewards.
 - Paused: balance shown, rewards never marked available.
 - Active: progress `balance / stamp_threshold`, rewards marked available only when the balance covers them and they are inside their validity window. Redemption still happens only at the counter, by an employee.
@@ -85,27 +88,83 @@ They are added to the employee policies (Postgres OR-s permissive policies), so 
 
 - `loyalty_cards.qr_token`: 64 hex characters, generated in the database from two `gen_random_uuid()` values (2 × 122 random bits from PostgreSQL's cryptographic random source, 244 bits in total), unique.
 - The QR code encodes only this token: no phone, email, name or database id. It is rendered on the server as an SVG data URL (`qrcode` package).
-- A customer can read only their own token (RLS). Employees can read all tokens (needed to scan in Phase 5).
-- Guessing: 2^244 possibilities; `award_stamp` with an unknown token only says `card_not_found`, and only employees can call it.
-- The token is a bearer identifier: anyone holding a photo of the QR can show it at the counter. Stamps only benefit the card owner; redemptions need an employee, who should check the customer (Phase 5). There is no token rotation yet.
+- **No API role can list tokens** (600): `qr_token` is excluded from the column privileges of `authenticated`, so neither staff nor the owner can read or filter on it through the Data API. Staff get the token only by scanning the customer's QR; `award_stamp` and `redeem_reward` (SECURITY DEFINER) still match it. A customer gets their own token only from `get_my_card()`.
+- Guessing: 2^244 possibilities; `award_stamp` with an unknown token only says `card_not_found`, and only employees can call it. Card ids are random UUIDs and are not accepted where a token is expected.
+- The token is a bearer identifier: anyone holding a photo of the QR can show it at the counter. Stamps only benefit the card owner; redemptions need an employee, who should check the customer (Phase 5).
 - "Card nr." on the card is the first 8 characters of the card id, shown for support; it is not in the QR.
+
+### Rotation
+
+`rotate_card_qr_token(card_id)` writes a new random token **on the same card row** (customer: own active card; owner: any active card; staff: no). Effects:
+- The old QR stops working at once (`card_not_found` when scanned); the new one works immediately.
+- Card id, ledger, balance, redemptions and consents are untouched, because they reference the card id, not the token. Nothing is copied or migrated.
+- A printed or screenshotted old QR is dead; the customer must reopen `/card` to get the new one.
+- An `award_stamp` / `redeem_reward` retry with the same idempotency key but the old token is not treated as a replay (the replay check compares the token), so a staff device must rescan after a rotation.
+- Audited as `card.qr_rotated` (no token values in the log).
+- Not wired into a screen yet: a "new QR code" button on `/card/profil` and an owner action are Phase 5/6 UI work. Who may rotate (e.g. staff at the counter) is _[DE DECIS]_ by the owner.
 
 ## Required Supabase configuration
 
-1. **Phone provider**: Authentication → Sign In / Providers → Phone → enable, choose the SMS provider and enter its credentials:
-   - Supported: Twilio, Twilio Verify, MessageBird, Vonage, Textlocal. Use one with sending rights to Romanian mobiles (Twilio is the common choice; check sender ID rules for Romania).
+1. **Phone provider**: Authentication → Sign In / Providers → Phone → enable, choose the SMS provider and enter its credentials **in the Supabase dashboard** (never in this app or in `NEXT_PUBLIC_*` variables):
+   - Supported: Twilio, Twilio Verify, MessageBird, Vonage, Textlocal. Use one with sending rights to Romanian mobiles (check sender ID rules for Romania).
    - Keep the OTP expiry short (e.g. 300 s) and the default 6-digit code.
-2. **Allow new users to sign up: ON.** Phone OTP creates the Auth user on first sign-in; with sign-ups off, new customers cannot join.
-3. **Before User Created hook: ON** (Authentication → Hooks → Before User Created → Postgres → `private.hook_before_user_created`). It allows only phone sign-ups and emails on `private.staff_signup_allowlist`; all other email, OAuth and anonymous sign-ups get 403. This replaces the Phase 3 advice to switch sign-ups off.
-4. **Anonymous sign-ins: OFF** (default).
-5. **Rate limits** (Authentication → Rate Limits): limit SMS per hour to what the shop needs. **Strongly recommended: CAPTCHA** (Authentication → Attack Protection, hCaptcha or Cloudflare Turnstile) against SMS-pumping abuse; this needs a small change in the form to pass the CAPTCHA token (not implemented).
-6. **Test phone numbers** for development and the integration tests (Authentication → Providers → Phone → Test phone numbers, e.g. `40700000001=123456`): no SMS is sent.
+2. **Phone confirmation must stay ON (SMS autoconfirm OFF).** With SMS autoconfirm, Supabase marks a phone confirmed at `/signup` without any code (verified in `supabase/auth` `internal/api/signup.go`), and `register_customer` trusts `phone_confirmed_at`: anyone could then claim a phone number and an existing card linked to it. _Needs checking on the real project: the exact dashboard switch name._
+3. **Allow new users to sign up: ON.** Phone OTP creates the Auth user on first sign-in; with sign-ups off, new customers cannot join.
+4. **Before User Created hook: ON** (Authentication → Hooks → Before User Created → Postgres → `private.hook_before_user_created`). After migration 600 it allows **phone sign-ups only**; every email, invite, magic link, OAuth, SSO, Web3 and anonymous sign-up gets 403. Staff accounts are created with **Add user → Create new user** (Admin API), which does not call the hook (see below). Do not use "Invite user": it calls the hook and is rejected.
+5. **Anonymous sign-ins: OFF** (default). The hook rejects them anyway.
+6. **Rate limits and CAPTCHA**: see "SMS abuse protection" below.
+7. **Test phone numbers** for development and the integration tests (Authentication → Providers → Phone → Test phone numbers, e.g. `40700000001=123456`): no SMS is sent.
 
-Not verified yet on a real project: that the hook runs for every sign-up path (the Supabase docs do not list them) and that phone OTP works with the chosen provider. `tests/integration/customer-otp.test.ts` checks both once configured.
+## Security review (Phase 4.1)
+
+Reviewed with the Cloudflare `security-audit` skill (guidance mode: auth, data isolation, resource exhaustion) and the Claude-BugHunter checklists (`hunt-nextjs`, `hunt-brute-force`, `hunt-idor`, `hunt-race-condition`). The Supabase Auth behavior below was read in the `supabase/auth` source (commit `0725a1d`, 25 Nov 2026), not assumed.
+
+### Which account-creation flows call the sign-up hook
+
+| Flow | Calls the hook (GoTrue source) | Our hook | Locally simulated | Needs a real project |
+| --- | --- | --- | --- | --- |
+| Phone OTP, first sign-in (`/otp` → signup) | yes (`signup.go`) | **allow** | yes (`signup-hook.test.ts`) | SMS delivery, provider |
+| Phone + password `/signup` | yes | allow; the phone still needs the OTP (item 2 above) | yes | autoconfirm setting |
+| Email + password `/signup` | yes | reject | yes | `customer-otp.test.ts` |
+| Email magic link / email OTP that creates a user | yes (via signup) | reject | yes | — |
+| Invite (`/invite`, Dashboard "Invite user"), `generate_link` signup/invite | yes (`invite.go`, `mail.go`) | reject | yes | — |
+| OAuth, OIDC `id_token` | yes, only when a new account would be created (`external.go`, `token_oidc.go`) | reject | yes | — |
+| SAML SSO | yes (`samlacs.go`) | reject | yes | — |
+| Web3 | yes (`web3.go`) | reject | yes | — |
+| Anonymous sign-in | yes (`anonymous.go`; no provider, `is_anonymous = true`) | reject | yes | `customer-otp.test.ts` |
+| **Admin API** `POST /admin/users` (`auth.admin.createUser`) | **no** (`admin.go` has no hook call) | not applied | no (Auth server not simulated) | `customer-otp.test.ts` (needs `SUPABASE_SECRET_KEY`); that Dashboard "Add user → Create new user" uses this API is Supabase product behavior, not visible in the GoTrue source |
+| SQL insert into `auth.users` | no (bypasses Auth) | not applied | — | owner-only access |
+
+Consequences:
+- The Phase 4 email allowlist was not needed for the documented staff process (Admin API) and only let anyone self-sign-up with an allowlisted address before the owner created it. Migration 600 removes it.
+- **No path gives privileges.** Being an Auth user grants nothing: employee rights need an `employees` row (only the owner can insert one, with SQL), customer data needs a verified phone and a `customers` row. `register_customer` refuses accounts that have an `employees` row. Tested in `authorization.test.ts`, `customers.test.ts`.
+- Owner rule: link an `employees` row only to an Auth user you created yourself in Add user. If Add user says the email already exists, do not link that existing user: check who created it first.
+
+### SMS abuse protection
+
+The publishable key is public, so anyone can call Supabase Auth `/otp` and `/verify` directly, without this app. **Limits implemented only in the Next.js app would therefore protect nothing**; the effective controls are on the Supabase side:
+
+| Control | Where | Status |
+| --- | --- | --- |
+| Rate limits on `/otp` and `/verify`, keyed by client IP (verified in `internal/api/middleware.go`), and on SMS sent | Supabase Auth (`GOTRUE_RATE_LIMIT_OTP`, `GOTRUE_RATE_LIMIT_VERIFY`, `GOTRUE_RATE_LIMIT_SMS_SENT`; code defaults 30; hosted values in Authentication → Rate Limits) | configure; values _[DE DECIS]_ from expected sign-ups per hour |
+| Minimum interval between two SMS to the same number | Supabase (`GOTRUE_SMS_MAX_FREQUENCY`) | configure (e.g. 60 s) |
+| Short OTP expiry, 6 digits | Supabase phone provider | configure (e.g. 300 s) |
+| Wrong-code attempts | Bounded by OTP expiry + verify rate limit | Supabase does not document a per-code attempt lock; _not verified_ |
+| CAPTCHA | Supabase Attack Protection (hCaptcha / Cloudflare Turnstile) checks `captcha_token` on `/otp` with the secret stored in Supabase | **integration point ready**: `phoneStep` forwards a `cf-turnstile-response` or `h-captcha-response` form field as `captchaToken`. To enable: pick the provider _[DE DECIS]_, add its widget (site key only) inside the form in `src/components/phone-flow.tsx`, then switch CAPTCHA on in Supabase. Switching it on without the widget blocks every sign-in. |
+| Destination countries | SMS provider geo permissions (e.g. Twilio Verify Fraud Guard / geo permissions) | **strongly recommended**: the app accepts any country in international form, and SMS pumping targets expensive destinations. Allowed countries _[DE DECIS]_. |
+| Spending cap and alerts | SMS provider account | configure |
+| Monitoring | Supabase Auth logs (Logs → Auth: `/otp` volume, 429s, failed verifies), SMS provider delivery and spend dashboards | review weekly at first; alert thresholds _[DE DECIS]_ |
+
+**Server IP caveat (needs a real deployment).** `phoneStep` runs on the server, so Supabase sees the hosting provider's IP for every customer: per-IP limits become shared by all customers of the shop, and one abuser can exhaust them for everyone. Supabase Auth can take the client IP from an `Sb-Forwarded-For` header, but only when `GOTRUE_SECURITY_SB_FORWARDED_FOR_ENABLED` is on (default off), and the Auth server itself does not authenticate that header (`internal/sbff`). Whether and how the hosted platform accepts it must be confirmed with Supabase before forwarding the visitor IP; it is not implemented. Until then, set the limits with this in mind and rely on CAPTCHA.
+
+### Logging
+
+- The app writes no logs of its own (`console.*` is not used in `src/`). Phone numbers, codes and QR tokens are never logged by the app; `audit_logs` stores ids and flags only (no phone, no token, tested for rotation).
+- Supabase Auth logs and the SMS provider logs do contain phone numbers and request IPs: they are processors' logs, covered in [GDPR.md](GDPR.md).
 
 ## Environment variables
 
-No new variables for the app. For the real integration tests only (`.env.local`):
+No new variables for the app. For the real integration tests only (`.env.local`); `SUPABASE_SECRET_KEY` (already in `.env.example`) additionally enables the Admin API test:
 
 | Variable | Meaning |
 | --- | --- |
@@ -118,19 +177,18 @@ No new variables for the app. For the real integration tests only (`.env.local`)
 | File | Kind | What |
 | --- | --- | --- |
 | `tests/unit/registration.test.ts` | Pure unit | phone normalization, form validation and Romanian messages, card progress / draft / paused display |
-| `tests/unit/customer.mocked.test.ts` | **Mocked** Supabase | OTP send/verify decisions, no enumeration, server-side consent versions, ignored browser fields, guards, proxy |
+| `tests/unit/customer.mocked.test.ts` | **Mocked** Supabase | OTP send/verify decisions, no enumeration, CAPTCHA token pass-through, consent versions, email-not-saved notice, ignored browser fields, guards, proxy |
 | `tests/db/customers.test.ts` | **Database** (PostgreSQL 17 + stub) | verified-phone registration, duplicates, concurrency, consent separation, isolation between customers, forbidden writes and ledger calls, QR token format and guessing |
-| `tests/db/signup-hook.test.ts` | **Database** | Before User Created hook decisions and privileges |
-| `tests/integration/customer-otp.test.ts` | **Real integration** | phone OTP, registration, RLS, hook, consent on a real Supabase project; skipped until configured |
+| `tests/db/signup-hook.test.ts` | **Database** | Before User Created hook decisions for every provider shape, privileges |
+| `tests/db/hardening.test.ts` | **Database** | Phase 4.1 regressions: `get_my_card` without internal fields, no token listing, rotation, server-decided consent versions, immutable consent, no email probing |
+| `tests/integration/customer-otp.test.ts` | **Real integration** | phone OTP, registration, `get_my_card`, token column closed, hook (email + anonymous rejected, Admin API allowed), consent versions on a real Supabase project; skipped until configured |
 
 ## Known limitations
 
-- Real phone OTP, the SMS provider and the hook have not been tested on a real Supabase project.
-- No CAPTCHA: SMS cost abuse is limited only by Supabase rate limits.
-- No profile editing, data export or account deletion yet: requests go to the contact address on `/card/profil` (placeholder) and are handled manually.
+- Real phone OTP, the SMS provider, the hook, CAPTCHA and the rate limits have not been tested on a real Supabase project.
+- CAPTCHA: only the server side is ready; the widget and the provider choice are pending.
+- Per-IP Supabase limits see the server's IP (see "SMS abuse protection").
+- No profile editing, data export or account deletion yet: requests are handled manually (checklist in [GDPR.md](GDPR.md)).
 - Legal texts are placeholders; consent versions are `draft-2026-11`.
-- A customer calling `register_customer` directly through the API can record any non-empty version string for their own consent; versions are not checked against a list in the database.
-- After a correct code, a duplicate email is reported (`email_in_use`), so a phone owner can learn that an email is registered.
-- Customers can see the `employee_id` (a UUID) on their own ledger rows.
-- The QR token cannot be rotated yet.
+- QR rotation has no screen yet.
 - Brand: colors are provisional, from the public website; official palette, fonts, SVG logo and favicon are still missing.

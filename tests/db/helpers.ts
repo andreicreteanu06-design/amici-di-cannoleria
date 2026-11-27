@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { inject } from "vitest";
+import { CONSENT_VERSIONS } from "@/lib/registration";
 
 /** Test helpers: a fresh database per test, role switching, and fixtures inserted as the database owner. */
 
@@ -14,6 +15,10 @@ export async function freshDb(): Promise<Db> {
   const admin = new Pool({ ...conn(), database: "postgres", max: 1 });
   await admin.query(`create database ${name} template ${TEMPLATE_DB}`);
   const pool = new Pool({ ...conn(), database: name, max: 20 });
+  // A client still closing when `drop ... with (force)` runs gets 57P01; expected at teardown only.
+  pool.on("error", (error: Error & { code?: string }) => {
+    if (error.code !== "57P01") throw error;
+  });
   return {
     pool,
     drop: async () => {
@@ -191,7 +196,7 @@ export async function createPhoneUser(db: Db, opts: { phone?: string | null; ver
   return { authUid, phone };
 }
 
-export type RegisterResult = { customer_id: string; card_id: string; created: boolean };
+export type RegisterResult = { customer_id: string; card_id: string; created: boolean; email_saved: boolean };
 
 export async function register(
   db: Db,
@@ -201,8 +206,16 @@ export async function register(
   const rows = await asUser<{ r: RegisterResult }>(
     db,
     authUid,
-    "select public.register_customer($1, $2, $3, 'terms-test', 'privacy-test', $4, 'marketing-test') as r",
-    [opts.name ?? "Client Test", opts.email ?? null, opts.terms ?? true, opts.marketing ?? false],
+    "select public.register_customer($1, $2, $3, $4, $5, $6, $7) as r",
+    [
+      opts.name ?? "Client Test",
+      opts.email ?? null,
+      opts.terms ?? true,
+      CONSENT_VERSIONS.program_terms,
+      CONSENT_VERSIONS.privacy_notice,
+      opts.marketing ?? false,
+      CONSENT_VERSIONS.marketing,
+    ],
   );
   return rows[0].r;
 }

@@ -5,6 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { CONSENT_VERSIONS } from "@/lib/registration";
 import {
   asUser,
   award,
@@ -75,8 +76,8 @@ describe("register_customer", () => {
     const { rows: cards } = await db.pool.query("select customer_id, status from public.loyalty_cards where id = $1", [result.card_id]);
     expect(cards[0]).toEqual({ customer_id: result.customer_id, status: "active" });
     expect(await consentRows(result.customer_id)).toEqual([
-      { purpose: "privacy_notice", text_version: "privacy-test", status: "granted", collection_method: "web_form" },
-      { purpose: "program_terms", text_version: "terms-test", status: "granted", collection_method: "web_form" },
+      { purpose: "privacy_notice", text_version: CONSENT_VERSIONS.privacy_notice, status: "granted", collection_method: "web_form" },
+      { purpose: "program_terms", text_version: CONSENT_VERSIONS.program_terms, status: "granted", collection_method: "web_form" },
     ]);
     expect(await count(db, "select 1 from public.audit_logs where action = 'customer.register'")).toBe(1);
   });
@@ -85,7 +86,7 @@ describe("register_customer", () => {
     const optedIn = await createRegisteredCustomer(db, { marketing: true });
     const rows = await consentRows(optedIn.customerId);
     expect(rows.filter((r) => r.purpose === "marketing")).toEqual([
-      { purpose: "marketing", text_version: "marketing-test", status: "granted", collection_method: "web_form" },
+      { purpose: "marketing", text_version: CONSENT_VERSIONS.marketing, status: "granted", collection_method: "web_form" },
     ]);
     const optedOut = await createRegisteredCustomer(db, { marketing: false });
     expect((await consentRows(optedOut.customerId)).some((r) => r.purpose === "marketing")).toBe(false);
@@ -95,7 +96,7 @@ describe("register_customer", () => {
     const user = await createPhoneUser(db);
     const first = await register(db, user.authUid);
     const second = await register(db, user.authUid, { name: "Alt nume" });
-    expect(second).toEqual({ customer_id: first.customer_id, card_id: first.card_id, created: false });
+    expect(second).toEqual({ customer_id: first.customer_id, card_id: first.card_id, created: false, email_saved: false });
     expect(await count(db, "select 1 from public.customers")).toBe(1);
     expect(await count(db, "select 1 from public.loyalty_cards")).toBe(1);
     expect(await count(db, "select 1 from public.consents")).toBe(2);
@@ -105,7 +106,7 @@ describe("register_customer", () => {
     const { customerId, cardId } = await createCard(db); // created without an Auth account
     const { rows } = await db.pool.query("select phone_e164 from public.customers where id = $1", [customerId]);
     const user = await createPhoneUser(db, { phone: rows[0].phone_e164 });
-    expect(await register(db, user.authUid)).toEqual({ customer_id: customerId, card_id: cardId, created: false });
+    expect(await register(db, user.authUid)).toEqual({ customer_id: customerId, card_id: cardId, created: false, email_saved: false });
     expect(await count(db, "select 1 from public.customers")).toBe(1);
   });
 
@@ -114,11 +115,6 @@ describe("register_customer", () => {
     await db.pool.query("update auth.users set phone = null where id = $1", [first.authUid]);
     const second = await createPhoneUser(db, { phone: first.phone });
     await expect(register(db, second.authUid)).rejects.toThrow(/phone_conflict/);
-  });
-
-  it("refuses an email already used by another customer", async () => {
-    await register(db, (await createPhoneUser(db)).authUid, { email: "same@example.ro" });
-    await expect(register(db, (await createPhoneUser(db)).authUid, { email: "Same@Example.ro" })).rejects.toThrow(/email_in_use/);
   });
 
   it("refuses employee accounts", async () => {
@@ -143,7 +139,7 @@ describe("register_customer", () => {
 });
 
 describe("customer data isolation", () => {
-  it("lets a customer read only their own profile, card, ledger, redemptions and consents", async () => {
+  it("lets a customer read only their own profile and consents through the tables (card and ledger: get_my_card)", async () => {
     const { programId, rewardId, owner } = await createActiveProgram(db, { required_stamps: 1 });
     const a = await createRegisteredCustomer(db);
     const b = await createRegisteredCustomer(db, { marketing: true });
@@ -153,8 +149,8 @@ describe("customer data isolation", () => {
 
     const read = (sql: string) => asUser<{ id: string }>(db, a.authUid, sql);
     expect((await read("select id from public.customers")).map((r) => r.id)).toEqual([a.customerId]);
-    expect((await read("select id from public.loyalty_cards")).map((r) => r.id)).toEqual([a.cardId]);
-    expect(await asUser(db, a.authUid, "select card_id from public.stamp_transactions")).toEqual([{ card_id: a.cardId }]);
+    expect(await read("select id from public.loyalty_cards")).toEqual([]);
+    expect(await read("select id from public.stamp_transactions")).toEqual([]);
     expect(await read("select id from public.reward_redemptions")).toEqual([]);
     expect(await asUser(db, a.authUid, "select distinct customer_id from public.consents")).toEqual([{ customer_id: a.customerId }]);
   });
@@ -163,7 +159,7 @@ describe("customer data isolation", () => {
     const a = await createRegisteredCustomer(db);
     const b = await createRegisteredCustomer(db);
     expect(await asUser(db, a.authUid, "select * from public.customers where id = $1", [b.customerId])).toEqual([]);
-    expect(await asUser(db, a.authUid, "select * from public.loyalty_cards where qr_token = $1", [b.qrToken])).toEqual([]);
+    await expect(asUser(db, a.authUid, "select id from public.loyalty_cards where qr_token = $1", [b.qrToken])).rejects.toThrow(/permission denied/);
     expect(await asUser(db, a.authUid, "select * from public.stamp_transactions where card_id = $1", [b.cardId])).toEqual([]);
     expect(await asUser(db, a.authUid, "select * from public.consents where customer_id = $1", [b.customerId])).toEqual([]);
   });
@@ -174,9 +170,10 @@ describe("customer data isolation", () => {
     const b = await createRegisteredCustomer(db);
     await insertTx(db, a.cardId, programId, "earn", 2);
     await insertTx(db, b.cardId, programId, "earn", 5);
-    const sql = "select public.calculate_stamp_balance($1) as b";
-    expect((await asUser<{ b: number }>(db, a.authUid, sql, [a.cardId]))[0].b).toBe(2);
-    expect((await asUser<{ b: number }>(db, a.authUid, sql, [b.cardId]))[0].b).toBe(0);
+    const own = await asUser<{ r: { balance: number } }>(db, a.authUid, "select public.get_my_card() as r");
+    expect(own[0].r.balance).toBe(2);
+    const other = await asUser<{ b: number }>(db, a.authUid, "select public.calculate_stamp_balance($1) as b", [b.cardId]);
+    expect(other[0].b).toBe(0);
   });
 
   it("hides employees, audit logs, offers and referrals from customers", async () => {
@@ -206,14 +203,15 @@ describe("customer data isolation", () => {
     await createRegisteredCustomer(db);
     const stranger = await createPhoneUser(db);
     for (const table of ["customers", "loyalty_cards", "stamp_transactions", "consents"]) {
-      expect(await asUser(db, stranger.authUid, `select * from public.${table}`), table).toEqual([]);
+      expect(await asUser(db, stranger.authUid, `select id from public.${table}`), table).toEqual([]);
     }
   });
 
   it("stops showing data to a customer who has been blocked", async () => {
     const a = await createRegisteredCustomer(db);
     await db.pool.query("update public.customers set status = 'blocked' where id = $1", [a.customerId]);
-    expect(await asUser(db, a.authUid, "select * from public.loyalty_cards")).toEqual([]);
+    expect(await asUser(db, a.authUid, "select * from public.customers")).toEqual([]);
+    expect(await asUser(db, a.authUid, "select * from public.consents")).toEqual([]);
   });
 });
 
@@ -254,7 +252,7 @@ describe("customers cannot change their loyalty data", () => {
 
 describe("set_marketing_consent", () => {
   const setMarketing = (authUid: string, granted: boolean) =>
-    asUser<{ r: { marketing: boolean } }>(db, authUid, "select public.set_marketing_consent($1, 'marketing-test') as r", [granted]).then(
+    asUser<{ r: { marketing: boolean } }>(db, authUid, "select public.set_marketing_consent($1, $2) as r", [granted, CONSENT_VERSIONS.marketing]).then(
       (rows) => rows[0].r,
     );
 

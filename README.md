@@ -2,7 +2,7 @@
 
 Digital loyalty pilot for **Cannoleria Titulescu**, Bucharest. One location, mobile web for customers, wallet passes later. Not a multi-tenant SaaS.
 
-Status: **Phase 4 – customer registration and web card done in code.** Phone OTP registration, the customer card with QR code, profile and marketing consent are tested with mocks and a local PostgreSQL. Real Supabase phone OTP, the SMS provider and the sign-up hook are not tested yet (no Supabase project configured). Legal texts are placeholders. The loyalty program stays in draft until the owner configures and approves its rules.
+Status: **Phase 4 – customer registration and web card done in code, plus the Phase 4.1 security review (migration 600, see docs/CUSTOMER.md).** Phone OTP registration, the customer card with QR code, profile and marketing consent are tested with mocks and a local PostgreSQL. Real Supabase phone OTP, the SMS provider and the sign-up hook are not tested yet (no Supabase project configured). Legal texts are placeholders. The loyalty program stays in draft until the owner configures and approves its rules.
 
 ## Stack
 

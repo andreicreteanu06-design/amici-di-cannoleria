@@ -18,7 +18,7 @@ export type PhoneFlowState = {
 const CODE_SENT = "Dacă numărul este corect, vei primi în scurt timp un SMS cu un cod de verificare.";
 
 const REGISTER_ERRORS: Record<string, string> = {
-  email_in_use: "Adresa de email este deja folosită. Lasă câmpul gol sau folosește altă adresă.",
+  consent_version_mismatch: "Textele programului au fost actualizate. Reîncarcă pagina și încearcă din nou.",
   customer_not_active: "Contul tău nu este activ. Te rugăm să vorbești cu personalul Cannoleria.",
   card_not_active: "Contul tău nu este activ. Te rugăm să vorbești cu personalul Cannoleria.",
   phone_conflict: "Numărul este legat de alt cont. Te rugăm să vorbești cu personalul Cannoleria.",
@@ -72,7 +72,10 @@ export async function phoneStep(_prev: PhoneFlowState, data: FormData): Promise<
 
   if (!verifying) {
     // shouldCreateUser: true for sign-in too, so the response never reveals whether the phone is registered.
-    const { error } = await supabase.auth.signInWithOtp({ phone, options: { shouldCreateUser: true } });
+    // captchaToken: filled by a Turnstile or hCaptcha widget once CAPTCHA is enabled in Supabase (docs/CUSTOMER.md);
+    // Supabase checks it with the secret stored in the dashboard, never in this app.
+    const captchaToken = field(data, "cf-turnstile-response") || field(data, "h-captcha-response") || undefined;
+    const { error } = await supabase.auth.signInWithOtp({ phone, options: { shouldCreateUser: true, captchaToken } });
     if (error) {
       return back({
         form:
@@ -91,7 +94,7 @@ export async function phoneStep(_prev: PhoneFlowState, data: FormData): Promise<
   if (verifyError) return codeStep({ errors: { code: "Codul nu este corect sau a expirat." } });
 
   if (registration) {
-    const { error } = await supabase.rpc("register_customer", {
+    const { data: registered, error } = await supabase.rpc("register_customer", {
       p_full_name: registration.fullName,
       p_email: registration.email,
       p_accept_terms: true,
@@ -101,7 +104,7 @@ export async function phoneStep(_prev: PhoneFlowState, data: FormData): Promise<
       p_marketing_version: CONSENT_VERSIONS.marketing,
     });
     if (error) return back({ form: REGISTER_ERRORS[error.message] ?? "Înscrierea nu a reușit. Încearcă din nou." });
-    redirect("/inscriere/gata");
+    redirect(registration.email && registered?.email_saved === false ? "/inscriere/gata?email=0" : "/inscriere/gata");
   }
 
   const customer = await getCurrentCustomer(supabase);

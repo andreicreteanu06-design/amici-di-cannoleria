@@ -47,33 +47,31 @@ export type CardData = {
   transactions: Transaction[];
 };
 
-/** Everything the card page shows, read with the customer's own session (RLS applies to every query). */
+/**
+ * Everything the card page shows. Card, token, balance and history come from get_my_card(),
+ * which returns only the caller's own active card and no internal ledger fields.
+ */
 export async function getCardData(): Promise<CardData> {
   const customer = await requireCustomer();
   const supabase = await createClient();
 
-  const [{ data: card }, { data: programs }] = await Promise.all([
-    supabase.from("loyalty_cards").select("id, qr_token, created_at").eq("status", "active").maybeSingle(),
+  const [{ data: mine }, { data: programs }] = await Promise.all([
+    supabase.rpc("get_my_card"),
     supabase.from("loyalty_programs").select("id, name, status, stamp_threshold, stamp_inactivity_expiry_days").in("status", ["active", "paused"]).order("status").order("updated_at", { ascending: false }).limit(1),
   ]);
   const program = (programs?.[0] ?? null) as (ProgramRow & { id: string }) | null;
+  const { data: rewards } = program
+    ? await supabase.from("rewards").select("id, name, description, required_stamps, valid_from, valid_until").eq("program_id", program.id)
+    : { data: [] as RewardRow[] };
 
-  const [{ data: rewards }, { data: balance }, { data: transactions }] = await Promise.all([
-    program
-      ? supabase.from("rewards").select("id, name, description, required_stamps, valid_from, valid_until").eq("program_id", program.id)
-      : Promise.resolve({ data: [] as RewardRow[] }),
-    card ? supabase.rpc("calculate_stamp_balance", { p_card_id: card.id }) : Promise.resolve({ data: 0 }),
-    card
-      ? supabase.from("stamp_transactions").select("id, type, delta, created_at").eq("card_id", card.id).order("created_at", { ascending: false }).limit(10)
-      : Promise.resolve({ data: [] as Transaction[] }),
-  ]);
-
+  const own = (mine ?? null) as { card: { id: string; qr_token: string; created_at: string } | null; balance: number; transactions: Transaction[] } | null;
+  const balance = own?.balance ?? 0;
   return {
     customer,
-    card: card ? { id: card.id, qrToken: card.qr_token, createdAt: card.created_at } : null,
-    balance: (balance as number | null) ?? 0,
-    view: describeCard({ program, rewards: (rewards ?? []) as RewardRow[], balance: (balance as number | null) ?? 0, now: new Date() }),
-    transactions: (transactions ?? []) as Transaction[],
+    card: own?.card ? { id: own.card.id, qrToken: own.card.qr_token, createdAt: own.card.created_at } : null,
+    balance,
+    view: describeCard({ program, rewards: (rewards ?? []) as RewardRow[], balance, now: new Date() }),
+    transactions: own?.transactions ?? [],
   };
 }
 

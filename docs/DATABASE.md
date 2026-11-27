@@ -8,7 +8,8 @@ PostgreSQL (Supabase). Schema in `supabase/migrations/`, applied in filename ord
 | `20261127000200_ledger_functions.sql` | `calculate_stamp_balance`, `award_stamp`, `redeem_reward`, `reverse_stamp_transaction` |
 | `20261127000300_rls_and_grants.sql` | Privileges and Row Level Security |
 | `20261127000400_customer_access.sql` | `customers.auth_user_id`, customer read policies, `register_customer`, `set_marketing_consent` (see CUSTOMER.md) |
-| `20261127000500_signup_hook.sql` | `private.staff_signup_allowlist`, `private.hook_before_user_created` Auth hook (see CUSTOMER.md) |
+| `20261127000500_signup_hook.sql` | `private.hook_before_user_created` Auth hook (see CUSTOMER.md) |
+| `20261127000600_security_hardening.sql` | Phase 4.1: `get_my_card`, `rotate_card_qr_token`, `qr_token` closed to API roles, consent versions in the database, phone-only sign-up hook (see CUSTOMER.md) |
 
 `supabase/seed.sql` is for local development only (fictional customers and a draft program).
 
@@ -28,7 +29,7 @@ PostgreSQL (Supabase). Schema in `supabase/migrations/`, applied in filename ord
 | `customers` | Name, phone, optional email, status | phone unique and E.164 (`+40722123456`), email unique case-insensitive |
 | `loyalty_programs` | The commercial rules | draft/active/paused; see below |
 | `rewards` | What stamps buy | `required_stamps > 0`, optional `valid_from`/`valid_until` window, `is_active` |
-| `loyalty_cards` | A customer's card | 64-hex random `qr_token` (unique), one `active` card per customer |
+| `loyalty_cards` | A customer's card | 64-hex random `qr_token` (unique, not readable by any API role), one `active` card per customer |
 | `stamp_transactions` | The ledger | type `earn`/`signup_bonus`/`redemption`/`reversal`/`expiry`; sign of `delta` must match type; unique `idempotency_key`; one `earn` per `(card, visit_reference)`; one `signup_bonus` per card; a transaction can be reversed only once |
 | `reward_redemptions` | Each reward handed out | unique `redemption_reference` (`R-XXXXXXXXXX`), unique `idempotency_key`, linked 1:1 to its ledger row |
 | `offers` | Promotions shown to customers (no logic yet) | optional time window |
@@ -87,10 +88,10 @@ Errors: `not_authorized`, `reason_required`, `idempotency_key_required`, `transa
 | --- | --- | --- |
 | `anon` (not signed in) | none | none |
 | `authenticated`, not an employee or disabled | grant exists, RLS returns no rows | ledger functions raise `not_authorized` |
-| active customer (phone verified, linked `customers` row) | own profile, cards, ledger, redemptions, consents; live program and its active rewards | `calculate_stamp_balance` (own card), `register_customer`, `set_marketing_consent`; ledger functions raise `not_authorized` |
-| `supabase_auth_admin` (Supabase Auth) | `private.staff_signup_allowlist` (read) | `private.hook_before_user_created` |
-| active `staff` | read operational tables | `calculate_stamp_balance`, `award_stamp`, `redeem_reward` |
-| active `admin` (owner) | the above plus `consents`, `audit_logs` | the above plus `reverse_stamp_transaction` |
+| active customer (phone verified, linked `customers` row) | own profile and consents; live program and its active rewards (card and ledger only through `get_my_card`) | `get_my_card`, `register_customer`, `set_marketing_consent`, `rotate_card_qr_token` (own card); ledger functions raise `not_authorized` |
+| `supabase_auth_admin` (Supabase Auth) | none | `private.hook_before_user_created` |
+| active `staff` | read operational tables, except `loyalty_cards.qr_token` | `calculate_stamp_balance`, `award_stamp`, `redeem_reward` |
+| active `admin` (owner) | the above plus `consents`, `audit_logs` | the above plus `reverse_stamp_transaction`, `rotate_card_qr_token` (any card) |
 | `service_role` (secret key) | everything, bypasses RLS | all; the ledger functions still need an employee session |
 
 The ledger functions are `SECURITY DEFINER` and identify the caller with `auth.uid()`. The server must call them with the employee's own Supabase session (`lib/supabase/server.ts`), not the secret key. RLS helpers live in the `private` schema, which the Supabase API does not expose.

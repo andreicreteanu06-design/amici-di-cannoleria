@@ -1,8 +1,9 @@
 /**
- * DATABASE tests for the Supabase "Before User Created" Auth hook (real PostgreSQL 17).
- * The event shape follows the Supabase docs; the hook is called the way Supabase
- * calls it, as the supabase_auth_admin role. Whether Supabase actually invokes the
- * hook can only be confirmed on a real project (see docs/CUSTOMER.md).
+ * DATABASE tests for the Supabase "Before User Created" Auth hook (real PostgreSQL 17),
+ * called the way Supabase calls it, as the supabase_auth_admin role.
+ * Event shapes follow supabase/auth (internal/api/signup.go ToUserModel): app_metadata.provider
+ * is the sign-up provider ("phone", "email", an OAuth name, "sso:<id>", "web3"); anonymous users
+ * have no provider and is_anonymous = true. Which flows call the hook: docs/CUSTOMER.md.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { asUser, freshDb, type Db } from "./helpers";
@@ -16,6 +17,7 @@ afterEach(async () => {
 });
 
 function event(user: { email?: string; phone?: string; provider?: string; is_anonymous?: boolean }) {
+  const appMetadata = user.provider ? { provider: user.provider, providers: [user.provider] } : {};
   return {
     metadata: { uuid: crypto.randomUUID(), time: new Date().toISOString(), name: "before-user-created", ip_address: "127.0.0.1" },
     user: {
@@ -24,7 +26,7 @@ function event(user: { email?: string; phone?: string; provider?: string; is_ano
       role: "",
       email: user.email ?? "",
       phone: user.phone ?? "",
-      app_metadata: { provider: user.provider ?? "email", providers: [user.provider ?? "email"] },
+      app_metadata: appMetadata,
       user_metadata: {},
       identities: [],
       is_anonymous: user.is_anonymous ?? false,
@@ -52,28 +54,37 @@ describe("before-user-created hook", () => {
     expect(await hook(event({ phone: "40722123456", provider: "phone" }))).toEqual({});
   });
 
-  it("rejects email sign-ups that the owner did not allow", async () => {
-    expect(await hook(event({ email: "someone@example.ro" }))).toEqual(REJECTED);
+  it("rejects every email sign-up, including public sign-up, invites and magic links", async () => {
+    // Staff accounts are created with the Admin API (Dashboard "Add user"), which does not call this hook.
+    for (const email of ["someone@example.ro", "owner@cannoleria.ro"]) {
+      expect(await hook(event({ email, provider: "email" }))).toEqual(REJECTED);
+    }
   });
 
-  it("allows an email the owner put on the staff allowlist, case-insensitively", async () => {
-    await db.pool.query("insert into private.staff_signup_allowlist (email) values ('ana@example.ro')");
-    expect(await hook(event({ email: "Ana@Example.ro" }))).toEqual({});
-  });
-
-  it("rejects anonymous, OAuth and mixed sign-ups", async () => {
-    await db.pool.query("insert into private.staff_signup_allowlist (email) values ('ana@example.ro')");
+  it("rejects anonymous, OAuth, SSO, Web3 and mixed sign-ups", async () => {
     expect(await hook(event({ is_anonymous: true }))).toEqual(REJECTED);
     expect(await hook(event({ email: "someone@gmail.com", provider: "google" }))).toEqual(REJECTED);
+    expect(await hook(event({ email: "a@company.ro", provider: "sso:5f0f3b1e-0000-0000-0000-000000000000" }))).toEqual(REJECTED);
+    expect(await hook(event({ provider: "web3" }))).toEqual(REJECTED);
     expect(await hook(event({ phone: "40722123456", provider: "email", email: "x@example.ro" }))).toEqual(REJECTED);
+    expect(await hook(event({ phone: "40722123456", provider: "phone", email: "x@example.ro" }))).toEqual(REJECTED);
     expect(await hook(event({ phone: "40722123456", provider: "google" }))).toEqual(REJECTED);
+    expect(await hook(event({ phone: "40722123456", provider: "phone", is_anonymous: true }))).toEqual(REJECTED);
   });
 
-  it("cannot be called or read through the API roles", async () => {
+  it("rejects a malformed event instead of letting it through", async () => {
+    await expect(hook({} as ReturnType<typeof event>)).resolves.toEqual(REJECTED);
+  });
+
+  it("no longer has a staff email allowlist that public sign-up could use", async () => {
+    const { rows } = await db.pool.query("select to_regclass('private.staff_signup_allowlist') as t");
+    expect(rows).toEqual([{ t: null }]);
+  });
+
+  it("cannot be called through the API roles", async () => {
     await expect(asUser(db, null, "select private.hook_before_user_created('{}'::jsonb)")).rejects.toThrow(/permission denied/);
     await expect(asUser(db, crypto.randomUUID(), "select private.hook_before_user_created('{}'::jsonb)")).rejects.toThrow(
       /permission denied/,
     );
-    await expect(asUser(db, crypto.randomUUID(), "select * from private.staff_signup_allowlist")).rejects.toThrow(/permission denied/);
   });
 });
