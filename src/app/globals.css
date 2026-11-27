@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+/*
+ * PROVISIONAL brand tokens.
+ * Taken from the live Cannoleria website (computed styles, Nov 2026), not from an
+ * official brand guide. Replace with the official palette and fonts once supplied.
+ */
+:root {
+  --brand-ink: #2d2d2d;
+  --brand-surface: #ffffff;
+  --brand-accent: #ff9400;
+}
+
+@theme inline {
+  --color-ink: var(--brand-ink);
+  --color-surface: var(--brand-surface);
+  --color-accent: var(--brand-accent);
+}
+
+body {
+  background: var(--brand-surface);
+  color: var(--brand-ink);
+  font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+}

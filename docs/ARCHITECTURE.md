@@ -1,0 +1,71 @@
+# Architecture
+
+## Scope
+
+One restaurant location (Cannoleria Titulescu). No tenants, no location table. Customers use a mobile web page and, later, Apple/Google Wallet passes. No native app.
+
+## Folder structure
+
+```
+src/
+  app/                      Routes (Next.js App Router). UI and request handling only.
+    page.tsx                Entry page
+    card/                   Customer: registration and loyalty card
+    staff/                  Staff dashboard (give stamps, redeem rewards)
+    admin/                  Owner dashboard (reports, staff, settings)
+    api/                    Route Handlers, for callers that are not our own pages
+      health/route.ts       Liveness check
+  components/               Shared presentational components. No data access.
+  lib/
+    env.ts                  Zod-validated environment variables
+    supabase/
+      client.ts             Browser client (publishable key, RLS applies)
+      server.ts             Server client acting as the signed-in user (RLS applies)
+      admin.ts              Secret-key client, bypasses RLS, server-only
+docs/                       This file and later decision notes
+public/brand/               Brand assets supplied by the client
+```
+
+Added in later phases, when there is real code for them:
+
+- `src/lib/loyalty/` – loyalty business logic (stamps, rewards, redemptions). Pure TypeScript plus calls to Postgres functions; no React.
+- `src/lib/wallet/` – Apple Wallet and Google Wallet pass generation and updates.
+- `supabase/migrations/` – SQL schema, Row Level Security policies, Postgres functions.
+- `src/proxy.ts` – Supabase session refresh and route protection (Next.js 16 renamed `middleware.ts` to `proxy.ts`).
+
+## Rules
+
+1. **Business logic lives in `lib/`, not in components.** Pages call `lib/` functions or Server Actions; components only render.
+2. **Loyalty balances are never written by the client.** The browser can only read through RLS. Stamps and redemptions go through server code that validates input with Zod, checks the caller's role, then calls a Postgres function that does the change in one transaction.
+3. **Balances are derived from an append-only transaction log**, not stored as an editable number. Corrections are new reversing transactions. (Implemented in the schema phase.)
+4. **Secrets stay on the server.** Only `NEXT_PUBLIC_*` variables reach the browser. `lib/supabase/admin.ts` imports `server-only`, so importing it from client code fails the build (verified in Phase 1).
+5. **Use the least-privileged client.** Prefer `server.ts` (user session + RLS). Use `admin.ts` only after the caller's identity and role have been checked, for operations RLS cannot express.
+6. **Validate at every trust boundary with Zod**: form input, route handler bodies, query parameters, environment variables.
+7. **No invented loyalty rules or integrations.** Rules (stamps per reward, minimum spend, expiry, rewards) come from the owner and are recorded before they are coded.
+
+## Request flow (target, from the auth phase on)
+
+```
+Phone / tablet ──► Next.js on Vercel (fra1)
+                     ├─ Server Components / Server Actions
+                     │    ├─ Zod validation
+                     │    ├─ role check (staff / admin)
+                     │    └─ Supabase server client ──► Postgres function (RLS, one transaction)
+                     └─ Route Handlers (/api/*) for wallet callbacks and health
+Supabase (EU region): Postgres + Auth
+```
+
+## Phases
+
+1. Foundation (this phase): project, structure, Supabase clients, env, docs.
+2. Database: schema, migrations, RLS, Postgres functions for stamp and redeem, tests.
+3. Staff authentication and roles (`admin`, `staff`).
+4. Customer registration and web loyalty card.
+5. Staff screen: scan, stamp, redeem.
+6. Owner dashboard.
+7. Wallet passes.
+
+## Notes
+
+- Next.js 16 uses Turbopack (a bundler written in Rust) for builds. It is part of the framework; the project itself contains no Rust code.
+- `cacheComponents` is enabled (create-next-app default). Routes that must run per request call `await connection()` or read request data.
