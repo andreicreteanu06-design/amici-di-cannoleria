@@ -92,6 +92,7 @@ They are added to the employee policies (Postgres OR-s permissive policies), so 
 - Guessing: 2^244 possibilities; `award_stamp` with an unknown token only says `card_not_found`, and only employees can call it. Card ids are random UUIDs and are not accepted where a token is expected.
 - The token is a bearer identifier: anyone holding a photo of the QR can show it at the counter. Stamps only benefit the card owner; redemptions need an employee, who should check the customer (Phase 5).
 - "Card nr." on the card is the first 8 characters of the card id, shown for support; it is not in the QR.
+- "Codul nu se scanează?" (Phase 5) shows the token in groups of four and a "Copiază codul" button, so staff can type or paste it when the camera fails ([STAFF.md](STAFF.md)). Shown only to the signed-in card owner.
 
 ### Rotation
 

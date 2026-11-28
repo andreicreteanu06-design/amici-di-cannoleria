@@ -28,7 +28,11 @@ export default async function setup(project: TestProject) {
   });
   await pg.initialise();
   await pg.start();
-  await pg.createDatabase(TEMPLATE_DB);
+  // UTF8 like Supabase: on Windows initdb would otherwise default to WIN1252 and reject "ș"/"ț".
+  const root = pg.getPgClient("postgres");
+  await root.connect();
+  await root.query(`create database ${TEMPLATE_DB} encoding 'UTF8' lc_collate 'C' lc_ctype 'C' template template0`);
+  await root.end();
 
   const client = pg.getPgClient(TEMPLATE_DB);
   await client.connect();

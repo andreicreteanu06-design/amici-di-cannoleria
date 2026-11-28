@@ -1,6 +1,9 @@
 import QRCode from "qrcode";
+import { CopyButton } from "@/components/copy-button";
 import { panelClass } from "@/components/customer-shell";
 import type { CardData } from "@/lib/customer";
+import { groupQrToken } from "@/lib/qr-token";
+import { countRo, stamps } from "@/lib/ro";
 
 const TYPE_LABELS: Record<string, string> = {
   earn: "Ștampilă primită",
@@ -12,13 +15,6 @@ const TYPE_LABELS: Record<string, string> = {
 
 const dateTime = new Intl.DateTimeFormat("ro-RO", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Bucharest" });
 
-/** Romanian counting: "1 zi", "3 zile", "20 de zile", "101 zile". */
-export function countRo(n: number, one: string, many: string) {
-  const abs = Math.abs(n);
-  if (abs === 1) return `${n} ${one}`;
-  return abs !== 0 && (abs % 100 === 0 || abs % 100 >= 20) ? `${n} de ${many}` : `${n} ${many}`;
-}
-const stamps = (n: number) => countRo(n, "ștampilă", "ștampile");
 
 /** The QR holds only the card's random token: no phone, email or database id. */
 async function qrDataUrl(token: string) {
@@ -47,6 +43,19 @@ export async function CustomerCard({ data }: { data: CardData }) {
             <p className="text-sm opacity-75">
               Card nr. <span className="font-mono">{card.id.slice(0, 8).toUpperCase()}</span>
             </p>
+            <details className="group w-full text-left">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-1.5 [&::-webkit-details-marker]:hidden">
+                <span className="underline decoration-accent decoration-2 underline-offset-4">Codul nu se scanează?</span>
+                <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="transition-transform duration-200 group-open:rotate-180">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </summary>
+              <div className="mt-3 flex flex-col gap-3">
+                <p className="text-sm opacity-80">Arată sau citește acest cod personalului. Nu-l trimite altor persoane: cine îl are poate folosi cardul.</p>
+                <p className="rounded-lg bg-ink/5 p-3 text-center font-mono text-base leading-relaxed break-words">{groupQrToken(card.qrToken)}</p>
+                <CopyButton text={card.qrToken} label="Copiază codul" />
+              </div>
+            </details>
           </>
         ) : (
           <p role="alert">Cardul tău nu este activ. Te rugăm să vorbești cu personalul Cannoleria.</p>

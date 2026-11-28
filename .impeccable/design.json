@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-28T00:00:00Z",
+  "title": "Design System: Amici di Cannoleria",
+  "extensions": {
+    "provisional": "Palette and fonts are taken from the public Cannoleria website, not an official brand guide. The official palette, fonts and SVG logo are still owed by the client.",
+    "colorMeta": {
+      "ink": { "role": "neutral", "displayName": "Counter Ink", "canonical": "#2d2d2d", "source": "--brand-ink", "tonalRamp": ["#141414", "#2d2d2d", "#4a4a4a", "#6c6c6c", "#929292", "#b9b9b9", "#dcdcdc", "#f2f2f2"] },
+      "surface": { "role": "neutral", "displayName": "Paper White", "canonical": "#ffffff", "source": "--brand-surface", "tonalRamp": ["#262626", "#474747", "#6b6b6b", "#919191", "#b8b8b8", "#dedede", "#f2f2f2", "#ffffff"] },
+      "accent": { "role": "primary", "displayName": "Cannoleria Orange", "canonical": "#ff9400", "source": "--brand-accent", "tonalRamp": ["#4a2600", "#7a3f00", "#b35d00", "#e68000", "#ff9400", "#ffb54d", "#ffd699", "#fff1dc"] },
+      "accent-hover": { "role": "primary", "displayName": "Orange Lift", "canonical": "#ffa21f", "tonalRamp": ["#4d2a00", "#7d4400", "#b86500", "#f08b00", "#ffa21f", "#ffbf5e", "#ffdca3", "#fff3e0"] },
+      "error-wash": { "role": "status", "displayName": "Error Wash", "canonical": "oklch(97.1% 0.013 17.38)", "tonalRamp": [] },
+      "error-ink": { "role": "status", "displayName": "Error Ink", "canonical": "oklch(39.6% 0.141 25.723)", "tonalRamp": [] },
+      "error-line": { "role": "status", "displayName": "Error Line", "canonical": "oklch(50.5% 0.213 27.518)", "tonalRamp": [] }
+    },
+    "inkTints": [
+      { "opacity": "5%", "purpose": "Hover washes, neutral and draft notices, unavailable ticket stub" },
+      { "opacity": "10%", "purpose": "Dividers, header hairline, disabled primary fill, reversed chip" },
+      { "opacity": "15%", "purpose": "Card, panel, list and ticket borders" },
+      { "opacity": "20%", "purpose": "Secondary button border" },
+      { "opacity": "25-30%", "purpose": "Field strokes, empty stamp dashed outline, ticket perforation" },
+      { "opacity": "45%", "purpose": "Placeholders" },
+      { "opacity": "70-75%", "purpose": "Secondary text" }
+    ],
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "The stamp count on the staff card." },
+      "headline": { "displayName": "Headline", "purpose": "Customer name on the stamp card; customer page greetings." },
+      "title": { "displayName": "Title", "purpose": "Section headings and the primary button label." },
+      "body": { "displayName": "Body", "purpose": "Running text, notices, list rows." },
+      "label": { "displayName": "Label", "purpose": "Chips, navigation, metadata, helper text, day headings." }
+    },
+    "shadows": [
+      { "name": "held-card", "value": "0 6px 20px -12px rgb(45 45 45 / 0.35)", "purpose": "The staff stamp card only." }
+    ],
+    "focus": { "value": "outline: 2px solid var(--brand-ink); outline-offset: 2px", "purpose": "Global focus ring for a, button, input, textarea, select, summary. Ink, because orange on white is below 3:1." },
+    "selection": { "value": "background: color-mix(in srgb, var(--brand-accent) 35%, white); color: var(--brand-ink)" },
+    "motion": [
+      { "name": "state-transition", "value": "150ms ease-out (transform, background-color)", "purpose": "Buttons; press scales to 0.98 (icon buttons 0.95)." },
+      { "name": "stamp-press", "value": "320ms cubic-bezier(0.16, 1, 0.3, 1); from scale(1.45) rotate(-12deg) opacity 0, 60% scale(0.94) rotate(2deg), to none", "purpose": "A newly awarded stamp presses onto the card. Disabled under prefers-reduced-motion." },
+      { "name": "disclosure", "value": "200ms rotate 180deg", "purpose": "Chevron on the customer 'Codul nu se scanează?' disclosure." }
+    ],
+    "breakpoints": [
+      { "name": "xs", "value": "360px", "purpose": "Logo steps up from 128 to 150px." },
+      { "name": "sm", "value": "640px", "purpose": "Sticky action bar stops bleeding; stamp grid centres; logo 176px." },
+      { "name": "short", "value": "max-height: 600px", "purpose": "Tighter header, card padding and gaps." }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button (staff)",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Orange fill, ink label; the one live action on a staff screen.",
+      "html": "<button class=\"ds-btn-primary\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg>Acordă ștampila</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--brand-accent, #ff9400); color: var(--brand-ink, #2d2d2d); font: 600 1.125rem/1.5 system-ui, 'Segoe UI', Roboto, Arial, sans-serif; cursor: pointer; transition: transform 150ms ease-out, background-color 150ms ease-out; } .ds-btn-primary:hover { background: #ffa21f; } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:focus-visible { outline: 2px solid var(--brand-ink, #2d2d2d); outline-offset: 2px; } .ds-btn-primary:disabled { background: rgb(45 45 45 / 0.1); color: rgb(45 45 45 / 0.5); cursor: not-allowed; transform: none; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "White with an ink hairline; alternatives beside or under the primary.",
+      "html": "<button class=\"ds-btn-secondary\">Cod manual</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; padding: 0 16px; border: 1px solid rgb(45 45 45 / 0.2); border-radius: 12px; background: var(--brand-surface, #fff); color: var(--brand-ink, #2d2d2d); font: 500 1rem/1.5 system-ui, 'Segoe UI', Roboto, Arial, sans-serif; cursor: pointer; transition: transform 150ms ease-out, background-color 150ms ease-out; } .ds-btn-secondary:hover { background: rgb(45 45 45 / 0.05); } .ds-btn-secondary:active { transform: scale(0.98); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--brand-ink, #2d2d2d); outline-offset: 2px; }"
+    },
+    {
+      "name": "Ink Button (customer)",
+      "kind": "button",
+      "refersTo": "button-ink",
+      "description": "Customer-side form submit: ink fill, white label.",
+      "html": "<button class=\"ds-btn-ink\">Continuă</button>",
+      "css": ".ds-btn-ink { width: 100%; padding: 12px 16px; border: 0; border-radius: 8px; background: var(--brand-ink, #2d2d2d); color: var(--brand-surface, #fff); font: 500 1rem/1.5 system-ui, 'Segoe UI', Roboto, Arial, sans-serif; cursor: pointer; } .ds-btn-ink:focus-visible { outline: 2px solid var(--brand-ink, #2d2d2d); outline-offset: 2px; } .ds-btn-ink:disabled { opacity: 0.6; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Labelled field, large text for one-handed entry.",
+      "html": "<label class=\"ds-field\">Telefonul clientului<input type=\"tel\" placeholder=\"0722 123 456\"></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 4px; font: 500 1rem/1.5 system-ui, 'Segoe UI', Roboto, Arial, sans-serif; color: var(--brand-ink, #2d2d2d); } .ds-field input { min-height: 48px; padding: 0 16px; border: 1px solid rgb(45 45 45 / 0.25); border-radius: 12px; background: var(--brand-surface, #fff); color: inherit; font-family: inherit; font-size: 1.125rem; font-weight: 400; } .ds-field input::placeholder { color: rgb(45 45 45 / 0.45); } .ds-field input:focus-visible { outline: 2px solid var(--brand-ink, #2d2d2d); outline-offset: 2px; }"
+    },
+    {
+      "name": "Staff Navigation",
+      "kind": "nav",
+      "description": "Tab row; the current tab sits on a 3px orange rule.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#\" aria-current=\"page\">Ghișeu</a><a href=\"#\">Panou proprietar</a></nav>",
+      "css": ".ds-nav { display: flex; gap: 20px; border-bottom: 1px solid rgb(45 45 45 / 0.1); font: 500 0.875rem/1.43 system-ui, 'Segoe UI', Roboto, Arial, sans-serif; } .ds-nav a { display: inline-flex; align-items: center; min-height: 44px; border-bottom: 3px solid transparent; color: rgb(45 45 45 / 0.7); text-decoration: none; } .ds-nav a:hover { color: var(--brand-ink, #2d2d2d); } .ds-nav a[aria-current=page] { color: var(--brand-ink, #2d2d2d); border-bottom-color: var(--brand-accent, #ff9400); } .ds-nav a:focus-visible { outline: 2px solid var(--brand-ink, #2d2d2d); outline-offset: 2px; }"
+    },
+    {
+      "name": "Chips",
+      "kind": "chip",
+      "refersTo": "chip-scanned",
+      "description": "Provenance pills: orange wash for a scanned card, ink fill for exceptions.",
+      "html": "<span class=\"ds-chip ds-chip-wash\">Card scanat</span> <span class=\"ds-chip ds-chip-ink\">Găsit după telefon</span>",
+      "css": ".ds-chip { display: inline-block; padding: 4px 12px; border-radius: 9999px; font: 500 0.875rem/1.43 system-ui, 'Segoe UI', Roboto, Arial, sans-serif; } .ds-chip-wash { background: rgb(255 148 0 / 0.2); color: var(--brand-ink, #2d2d2d); } .ds-chip-ink { background: var(--brand-ink, #2d2d2d); color: var(--brand-surface, #fff); }"
+    },
+    {
+      "name": "Stamp Card",
+      "kind": "custom",
+      "refersTo": "stamp",
+      "description": "Signature: the customer as the shop's paper stamp card.",
+      "html": "<section class=\"ds-stampcard\"><h2>Maria I.</h2><p class=\"ds-meta\">Tel. ••• 456</p><p class=\"ds-count\"><b>5</b> din 8 ștampile</p><ol class=\"ds-stamps\"><li class=\"on\"></li><li class=\"on\"></li><li class=\"on\"></li><li class=\"on\"></li><li class=\"on fresh\"></li><li></li><li></li><li></li></ol></section>",
+      "css": ".ds-stampcard { padding: 20px; border: 1px solid rgb(45 45 45 / 0.15); border-radius: 16px; background: var(--brand-surface, #fff); color: var(--brand-ink, #2d2d2d); box-shadow: 0 6px 20px -12px rgb(45 45 45 / 0.35); font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif; } .ds-stampcard h2 { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.25; } .ds-meta { margin: 4px 0 0; color: rgb(45 45 45 / 0.7); font-variant-numeric: tabular-nums; } .ds-count { margin: 20px 0 0; font-size: 1.125rem; color: rgb(45 45 45 / 0.7); } .ds-count b { font-size: 3rem; line-height: 1; font-weight: 700; color: var(--brand-ink, #2d2d2d); font-variant-numeric: tabular-nums; margin-right: 8px; } .ds-stamps { list-style: none; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 3.25rem)); gap: 10px; } .ds-stamps li { aspect-ratio: 1; border-radius: 9999px; border: 2px dashed rgb(45 45 45 / 0.25); } .ds-stamps li.on { border: 2px solid var(--brand-accent, #ff9400); background: var(--brand-accent, #ff9400); } .ds-stamps li.fresh { animation: ds-stamp-press 320ms cubic-bezier(0.16, 1, 0.3, 1) both; } @keyframes ds-stamp-press { from { transform: scale(1.45) rotate(-12deg); opacity: 0; } 60% { transform: scale(0.94) rotate(2deg); opacity: 1; } to { transform: none; } } @media (prefers-reduced-motion: reduce) { .ds-stamps li.fresh { animation: none; } }"
+    },
+    {
+      "name": "Reward Ticket",
+      "kind": "custom",
+      "description": "Signature: notched, perforated reward strip; orange stub when available.",
+      "html": "<div class=\"ds-ticket\"><span class=\"ds-stub\">5</span><div class=\"ds-body\"><p>Cannolo la alegere</p><small>Costă 5 ștampile</small></div></div>",
+      "css": ".ds-ticket { display: flex; align-items: stretch; overflow: hidden; border: 1px solid rgb(45 45 45 / 0.15); border-radius: 12px; color: var(--brand-ink, #2d2d2d); font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif; -webkit-mask-image: radial-gradient(circle at 3.5rem 0, transparent 6.5px, #000 7px), radial-gradient(circle at 3.5rem 100%, transparent 6.5px, #000 7px); mask-image: radial-gradient(circle at 3.5rem 0, transparent 6.5px, #000 7px), radial-gradient(circle at 3.5rem 100%, transparent 6.5px, #000 7px); mask-size: 100% 51%; mask-position: top, bottom; mask-repeat: no-repeat; } .ds-stub { display: grid; place-items: center; width: 3.5rem; flex-shrink: 0; border-right: 1px dashed rgb(45 45 45 / 0.3); background: rgb(255 148 0 / 0.2); font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums; } .ds-body { padding: 12px 8px 12px 12px; } .ds-body p { margin: 0; font-weight: 500; } .ds-body small { font-size: 0.875rem; color: rgb(45 45 45 / 0.7); }"
+    },
+    {
+      "name": "Notice",
+      "kind": "card",
+      "description": "Outcome banner: orange wash for success, red wash for errors, ink wash for neutral or draft.",
+      "html": "<p class=\"ds-notice\">Ștampilă acordată. Sold: 5 ștampile.</p><p class=\"ds-notice ds-notice-error\">Camera nu a pornit. Folosește codul manual.</p>",
+      "css": ".ds-notice { margin: 0 0 8px; padding: 16px; border-radius: 12px; background: rgb(255 148 0 / 0.15); color: var(--brand-ink, #2d2d2d); font: 400 1rem/1.5 system-ui, 'Segoe UI', Roboto, Arial, sans-serif; } .ds-notice-error { background: oklch(97.1% 0.013 17.38); color: oklch(39.6% 0.141 25.723); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Counter Stamp Card",
+    "overview": "The interface is the paper loyalty card the shop would hand across the counter, rebuilt for a phone held in one hand. A white surface with ink type and hairline ink rules carries everything. Orange is the shop's one voice, and it marks what is live: the main action, a filled stamp, a reward you can use now, the current navigation item. Progress reads at a glance as stamped circles and tear-off tickets, not as a number in a grey form.\n\nDensity is low and touch targets are large: one narrow column (36rem for staff, 28rem for customers), buttons 48 to 80px tall, the stamp action pinned at the bottom in thumb reach. The UI is in Romanian throughout, and copy states outcomes plainly. Depth is mostly flat. One soft shadow lifts the stamp card, and nothing else is elevated.\n\nAll brand values are provisional. The system is built so that swapping the three brand custom properties (ink, surface, accent) re-skins every surface.",
+    "keyCharacteristics": [
+      "White surface, ink `#2d2d2d` text and rules made from translucent ink tints, orange `#ff9400` as fill only.",
+      "System UI font stack. Tabular figures for counts, times and phone hints.",
+      "Soft rounded corners (12px controls, 16px cards), full circles for stamps and chips.",
+      "Signature objects: the stamp grid with dashed empty circles, and perforated reward tickets with notched stubs.",
+      "One motion moment: the newly awarded stamp presses onto the card."
+    ],
+    "rules": [
+      { "name": "The Orange Is a Fill Rule", "body": "Orange never carries text on white; it is below 3:1 contrast there. It fills a shape and the text on it is ink. Where orange marks text (links, the active tab), it does so as an underline or border beneath ink text.", "section": "colors" },
+      { "name": "The Ink Tint Rule", "body": "Greys are ink at an opacity (5, 10, 15, 20, 25, 30, 45, 70, 75%). Do not add grey hex values; they would not follow a palette swap.", "section": "colors" },
+      { "name": "The Status Is Only for Trouble Rule", "body": "Red appears only for errors. Success uses the orange wash; drafts, disabled states and neutral notices use the ink wash.", "section": "colors" },
+      { "name": "The Tabular Figures Rule", "body": "Every count, time, phone hint and card number uses tabular figures so values do not jitter when they change.", "section": "typography" },
+      { "name": "The No Small Caps Rule", "body": "Headings are sentence case in Romanian; there are no uppercase labels or tracked-out kickers above headings.", "section": "typography" },
+      { "name": "The One Lifted Card Rule", "body": "Only the customer's stamp card is lifted. Lists, panels, tickets and buttons stay flat.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do put ink text on orange fills, and use orange as fill, border or 2px underline only.",
+      "Do make every grey from ink at an opacity, so a palette swap carries through.",
+      "Do keep touch targets at least 44px, primary actions at least 56px, and the staff main action pinned in thumb reach.",
+      "Do use the global ink focus ring (2px, offset 2px) on every interactive element.",
+      "Do use tabular figures for counts, times and identifiers.",
+      "Do write all UI text in Romanian, in sentence case.",
+      "Do keep reduced-motion users on instant state changes; the stamp press is the only choreographed motion.",
+      "Do treat the palette, fonts and raster logo as provisional, and change them only through the three brand custom properties."
+    ],
+    "donts": [
+      "Don't set orange text on white; it fails contrast.",
+      "Don't add new brand colours, greys or logos; the official palette, fonts and SVG logo are still to come from the client.",
+      "Don't use red for anything but errors, or add green or amber states; success is the orange wash.",
+      "Don't add shadows beyond the single held-card shadow.",
+      "Don't add uppercase kickers or eyebrow labels above headings.",
+      "Don't use an orange focus ring; it is below 3:1 on white."
+    ]
+  }
+}

@@ -55,6 +55,7 @@ describe("function execution privileges", () => {
       "private.is_admin",
       "private.is_employee",
       "public.award_stamp",
+      "public.award_stamp_by_phone",
       "public.calculate_stamp_balance",
       "public.get_my_card",
       "public.redeem_reward",
@@ -62,6 +63,9 @@ describe("function execution privileges", () => {
       "public.reverse_stamp_transaction",
       "public.rotate_card_qr_token",
       "public.set_marketing_consent",
+      "public.staff_card_preview",
+      "public.staff_find_customer",
+      "public.staff_recent_operations",
     ]);
   });
 

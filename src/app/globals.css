@@ -21,4 +21,55 @@ body {
   background: var(--brand-surface);
   color: var(--brand-ink);
   font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Browser surfaces in the brand: selection, form accents, scrollbars, a visible focus ring
+   (ink, because orange on white is below 3:1). Low specificity so components can refine it. */
+::selection {
+  background: color-mix(in srgb, var(--brand-accent) 35%, white);
+  color: var(--brand-ink);
+}
+:root {
+  accent-color: var(--brand-accent);
+  caret-color: var(--brand-ink);
+  scrollbar-color: color-mix(in srgb, var(--brand-ink) 30%, transparent) transparent;
+}
+:where(a, button, input, textarea, select, summary):focus-visible {
+  outline: 2px solid var(--brand-ink);
+  outline-offset: 2px;
+}
+
+/* Reward tickets: semicircular notches at both ends of the stub's perforation (stub is 3.5rem wide).
+   Longhands with literal values: the CSS pipeline drops a mask shorthand built from custom properties. */
+.ticket {
+  mask-image:
+    radial-gradient(circle at 3.5rem 0, transparent 6.5px, #000 7px),
+    radial-gradient(circle at 3.5rem 100%, transparent 6.5px, #000 7px);
+  mask-size: 100% 51%;
+  mask-position: top, bottom;
+  mask-repeat: no-repeat;
+}
+
+/* Staff dashboard signature: a newly awarded stamp presses onto the card. */
+@keyframes stamp-press {
+  from {
+    transform: scale(1.45) rotate(-12deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(0.94) rotate(2deg);
+    opacity: 1;
+  }
+  to {
+    transform: none;
+  }
+}
+.stamp-press {
+  animation: stamp-press 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp-press {
+    animation: none;
+  }
 }
