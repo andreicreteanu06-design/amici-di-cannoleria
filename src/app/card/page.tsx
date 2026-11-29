@@ -17,7 +17,7 @@ export default function CardPage() {
 async function Card() {
   const data = await getCardData();
   return (
-    <CustomerShell nav>
+    <CustomerShell nav="card" initial={data.customer.fullName.trim().charAt(0).toUpperCase()}>
       <CustomerCard data={data} />
     </CustomerShell>
   );

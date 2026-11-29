@@ -15,6 +15,7 @@
   --color-ink: var(--brand-ink);
   --color-surface: var(--brand-surface);
   --color-accent: var(--brand-accent);
+  --font-display: var(--font-bricolage), system-ui, sans-serif;
 }
 
 body {
@@ -70,6 +71,19 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .stamp-press {
+    animation: none;
+  }
+}
+
+/* Customer card stack signature: the tapped card rises to the front (drawer curve). */
+::view-transition-group(*) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     animation: none;
   }
 }

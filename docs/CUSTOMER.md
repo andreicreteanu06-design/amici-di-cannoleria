@@ -84,6 +84,12 @@ They are added to the employee policies (Postgres OR-s permissive policies), so 
 - Paused: balance shown, rewards never marked available.
 - Active: progress `balance / stamp_threshold`, rewards marked available only when the balance covers them and they are inside their validity window. Redemption still happens only at the counter, by an employee.
 
+**Layout (2026-11-28, premium pass).** The card page is a Wallet-style stack: the graphite stamp card in front (count, stamp grid in balanced rows, the next reward from the database), the QR card and the rewards card tucked below as strips. Tapping a strip raises that card with a view transition (instant under reduced motion) and moves focus to it. When a reward is ready, the card's bottom line turns orange. The QR card shows the holder's name, the card number and "Valabil doar la Cannoleria Titulescu".
+
+**Exclusivity.** Every customer page ends with "Doar la Cannoleria Titulescu. Cardul Amici di Cannoleria și ofertele lui nu sunt valabile în alte locații Cannoleria." The sign-up page and the QR card also carry a short "Valabil doar la Cannoleria Titulescu" label.
+
+**Copy** is written for the strategy's ideal customer (Sector 1, 25+, wants a calm place with an Italian atmosphere) in a host's voice; it names no rule, reward or price that the owner has not configured. Display face: Bricolage Grotesque (provisional, with the palette). Visual rules: DESIGN.md.
+
 ## QR token
 
 - `loyalty_cards.qr_token`: 64 hex characters, generated in the database from two `gen_random_uuid()` values (2 × 122 random bits from PostgreSQL's cryptographic random source, 244 bits in total), unique.

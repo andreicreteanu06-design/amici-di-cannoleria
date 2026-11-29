@@ -5,7 +5,8 @@ import { useActionState, useState } from "react";
 import { buttonClass, linkClass } from "@/components/customer-shell";
 import { phoneStep, type PhoneFlowState } from "@/lib/customer-actions";
 
-const input = "w-full rounded-lg border border-ink/30 px-3 py-3 text-base aria-[invalid=true]:border-red-700";
+const input =
+  "min-h-[3.25rem] w-full rounded-[14px] border border-ink/20 bg-surface px-4 text-[1.0625rem] transition-[border-color,box-shadow] duration-150 placeholder:text-ink/40 hover:border-ink/35 aria-[invalid=true]:border-red-700";
 
 function Field(props: {
   name: string;
@@ -20,12 +21,12 @@ function Field(props: {
 }) {
   const describedBy = [props.hint && `${props.name}-hint`, props.error && `${props.name}-error`].filter(Boolean).join(" ") || undefined;
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
       <label htmlFor={props.name} className="font-medium">
         {props.label}
       </label>
       {props.hint && (
-        <p id={`${props.name}-hint`} className="text-sm opacity-75">
+        <p id={`${props.name}-hint`} className="text-sm text-ink/72">
           {props.hint}
         </p>
       )}
@@ -69,9 +70,9 @@ export function PhoneFlow({ mode }: { mode: "register" | "login" }) {
             {values.marketing && <input type="hidden" name="marketing" value="on" />}
           </>
         )}
-        <h2 className="text-xl font-semibold">Verifică numărul de telefon</h2>
+        <h2 className="font-display text-[1.5rem] leading-tight font-semibold tracking-[-0.015em]">Introdu codul din SMS</h2>
         {state.notice && (
-          <p role="status" className="rounded-lg bg-accent/10 p-3">
+          <p role="status" className="rounded-2xl bg-accent/15 p-4">
             {state.notice} <span className="whitespace-nowrap font-medium">{values.phone}</span>
           </p>
         )}
@@ -86,7 +87,7 @@ export function PhoneFlow({ mode }: { mode: "register" | "login" }) {
         <button type="submit" name="intent" value="verify" disabled={pending} className={buttonClass}>
           {pending ? "Se verifică…" : "Confirmă codul"}
         </button>
-        <div className="flex flex-wrap justify-between gap-3 text-sm">
+        <div className="flex flex-wrap justify-between gap-3">
           <button type="submit" name="intent" value="send" disabled={pending} formNoValidate className={linkClass}>
             Retrimite codul
           </button>
@@ -110,7 +111,7 @@ export function PhoneFlow({ mode }: { mode: "register" | "login" }) {
       <input type="hidden" name="mode" value={mode} />
       <input type="hidden" name="intent" value="send" />
       {errors.form && (
-        <p role="alert" className="rounded-lg border border-red-700 p-3 text-red-700">
+        <p role="alert" className="rounded-2xl bg-red-50 p-4 text-red-900">
           {errors.form}
         </p>
       )}
@@ -139,15 +140,15 @@ export function PhoneFlow({ mode }: { mode: "register" | "login" }) {
             defaultValue={values.email}
             error={errors.email}
           />
-          <div className="flex flex-col gap-1">
-            <label className="flex items-start gap-3">
+          <div className="flex flex-col gap-1.5">
+            <label className="flex items-start gap-3 leading-snug">
               <input
                 type="checkbox"
                 name="terms"
                 defaultChecked={values.terms}
                 aria-invalid={errors.terms ? true : undefined}
                 aria-describedby={errors.terms ? "terms-error" : undefined}
-                className="mt-1 size-5 shrink-0 accent-accent"
+                className="mt-0.5 size-[1.375rem] shrink-0 accent-ink"
               />
               <span>
                 Accept{" "}
@@ -167,16 +168,17 @@ export function PhoneFlow({ mode }: { mode: "register" | "login" }) {
               </p>
             )}
           </div>
-          <label className="flex items-start gap-3">
-            <input type="checkbox" name="marketing" defaultChecked={values.marketing} className="mt-1 size-5 shrink-0 accent-accent" />
+          <label className="flex items-start gap-3 leading-snug">
+            <input type="checkbox" name="marketing" defaultChecked={values.marketing} className="mt-0.5 size-[1.375rem] shrink-0 accent-ink" />
             <span>
-              Vreau să primesc oferte și noutăți de la Cannoleria. <span className="opacity-75">Opțional, poți renunța oricând.</span>
+              Vreau să primesc din când în când vești de la Cannoleria Titulescu.{" "}
+              <span className="text-ink/72">Opțional, poți renunța oricând din profil.</span>
             </span>
           </label>
         </>
       )}
       <button type="submit" disabled={pending} className={buttonClass}>
-        {pending ? "Se trimite…" : "Trimite codul prin SMS"}
+        {pending ? "Se trimite…" : "Primește codul prin SMS"}
       </button>
     </form>
   );
