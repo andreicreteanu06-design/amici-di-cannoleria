@@ -12,7 +12,7 @@ Sources: Supabase docs (rate limits, CAPTCHA, phone login, auth hooks), Vercel r
 
 ## 2. Apply the migrations
 
-- [ ] Apply `supabase/migrations/*.sql` **in filename order** (100 → 800), each exactly once. Either SQL Editor (paste one file, run, next file) or the Supabase CLI (`supabase link`, then `supabase db push`); the CLI is not a project dependency.
+- [ ] Apply `supabase/migrations/*.sql` **in filename order** (100 → 900), each exactly once. Either SQL Editor (paste one file, run, next file) or the Supabase CLI (`supabase link`, then `supabase db push`); the CLI is not a project dependency.
 - [ ] Do **not** run `tests/db/supabase-stub.sql` (it fakes Supabase for local tests). `supabase/seed.sql` is optional, fictional data for development only.
 - [ ] Run the checks below in the SQL Editor. Hosted Supabase adds its own default privileges, which the local tests cannot reproduce, so this is the real check. Every query must return **no rows**:
 
@@ -36,7 +36,7 @@ where grantee = 'authenticated' and table_name = 'loyalty_cards' and column_name
 select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity;
 ```
 
-- [ ] And this one must list exactly: `private.current_customer_id, private.is_admin, private.is_employee, public.award_stamp, public.award_stamp_by_phone, public.calculate_stamp_balance, public.get_my_card, public.redeem_reward, public.register_customer, public.reverse_stamp_transaction, public.rotate_card_qr_token, public.set_marketing_consent, public.staff_card_preview, public.staff_find_customer, public.staff_recent_operations`:
+- [ ] And this one must list exactly: `private.current_customer_id, private.is_admin, private.is_employee, public.admin_analytics, public.admin_customer_detail, public.admin_get_program, public.admin_list_customers, public.admin_list_employees, public.admin_list_redemptions, public.admin_list_rewards, public.admin_overview, public.admin_provision_employee, public.admin_save_program, public.admin_save_reward, public.admin_set_employee_status, public.admin_set_program_status, public.admin_set_reward_active, public.award_stamp, public.award_stamp_by_phone, public.calculate_stamp_balance, public.get_my_card, public.redeem_reward, public.register_customer, public.reverse_stamp_transaction, public.rotate_card_qr_token, public.set_marketing_consent, public.staff_card_preview, public.staff_find_customer, public.staff_recent_operations`:
 
 ```sql
 select n.nspname || '.' || p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace

@@ -1,0 +1,140 @@
+/**
+ * Shapes and Romanian messages for the owner dashboard. Pure: shared by server code and
+ * client components. Every number comes from the admin_* database functions (migration 900).
+ */
+
+export type ProgramStatus = "draft" | "active" | "paused";
+
+export type AdminProgram = {
+  id: string;
+  name: string;
+  status: ProgramStatus;
+  stamp_threshold: number | null;
+  min_receipt_amount: number | null;
+  stamp_inactivity_expiry_days: number | null;
+  min_minutes_between_stamps: number | null;
+  signup_bonus_stamps: number | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  updated_at: string;
+  active_rewards: number;
+};
+
+export type AdminReward = {
+  id: string;
+  name: string;
+  description: string | null;
+  required_stamps: number;
+  is_active: boolean;
+  valid_from: string | null;
+  valid_until: string | null;
+  created_at: string;
+  redemptions: number;
+  last_redeemed_at: string | null;
+};
+
+export type AdminRedemption = { at: string; reference: string; reward: string; cost: number; customer: string; employee: string; reversed: boolean };
+
+export type AdminEmployee = {
+  id: string;
+  display_name: string;
+  role: "admin" | "staff";
+  status: "active" | "disabled";
+  created_at: string;
+  email: string | null;
+  stamps: number;
+  redemptions: number;
+  last_operation_at: string | null;
+};
+
+export type CustomerRow = {
+  id: string;
+  full_name: string;
+  phone: string;
+  status: "active" | "blocked" | "anonymized";
+  created_at: string;
+  card_status: string | null;
+  balance: number | null;
+  last_visit_at: string | null;
+};
+
+export type CustomerDetail = {
+  customer: { id: string; full_name: string; phone: string; email: string | null; status: CustomerRow["status"]; created_at: string };
+  card: { number: string; status: string; created_at: string; balance: number } | null;
+  marketing: { status: "granted" | "revoked"; text_version: string; at: string } | null;
+  transactions: { at: string; type: string; delta: number; reason: string | null; employee: string | null; reward: string | null; reversed: boolean }[];
+};
+
+export type Overview = {
+  program: AdminProgram | null;
+  customers_total: number;
+  customers_new_30d: number;
+  customers_active_30d: number;
+  stamps_total: number;
+  stamps_30d: number;
+  redemptions_total: number;
+  redemptions_30d: number;
+  first_activity_at: string | null;
+};
+
+export type AnalyticsDay = { day: string; registrations: number; stamps: number; redemptions: number; active_customers: number };
+export type Analytics = {
+  from: string;
+  to: string;
+  days: AnalyticsDay[];
+  totals: { registrations: number; stamps: number; redemptions: number; active_customers: number };
+  employees: { name: string; stamps: number; redemptions: number }[];
+};
+
+export type AdminResult<T = null> = { ok: true; data: T; message?: string } | { ok: false; message: string };
+
+/** The steps the owner walks to take the program live, and which are done. */
+export function programSteps(p: AdminProgram | null) {
+  return [
+    { id: "draft", label: "Program creat", done: Boolean(p) },
+    { id: "rules", label: "Reguli", done: Boolean(p?.stamp_threshold) },
+    { id: "rewards", label: "Recompense", done: (p?.active_rewards ?? 0) > 0 },
+    { id: "approval", label: "Aprobare", done: Boolean(p?.approved_at) },
+    { id: "live", label: "Activ", done: p?.status === "active" },
+  ] as const;
+}
+
+export const STATUS_LABEL: Record<ProgramStatus, string> = { draft: "Ciornă", active: "Activ", paused: "În pauză" };
+
+const MESSAGES: Record<string, string> = {
+  invalid_program: "Verifică valorile: numele are 1–100 de caractere, iar regulile trebuie să fie numere pozitive în limitele afișate.",
+  signup_bonus_too_large: "Bonusul de înscriere trebuie să fie mai mic decât numărul de ștampile pentru card complet.",
+  program_not_draft: "Regulile și recompensele se schimbă doar când programul e ciornă. Pune programul pe pauză, apoi treci-l în ciornă.",
+  stale_program: "Programul a fost modificat între timp (poate din altă fereastră). Reîncarcă pagina și încearcă din nou.",
+  program_missing: "Salvează întâi regulile programului.",
+  program_needs_threshold: "Lipsește numărul de ștampile pentru card complet.",
+  program_needs_reward: "Programul are nevoie de cel puțin o recompensă activă.",
+  another_program_active: "Există deja un program activ.",
+  invalid_transition: "Această schimbare de stare nu e posibilă acum. Reîncarcă pagina.",
+  invalid_reward: "Verifică recompensa: nume de 1–100 de caractere, descriere de cel mult 300, ștampile între 1 și 1.000, iar finalul perioadei după început.",
+  reward_not_found: "Recompensa nu mai există. Reîncarcă pagina.",
+  reward_redeemed_locked: "Recompensa a fost deja acordată, deci numele și numărul de ștampile rămân neschimbate. Creează o recompensă nouă și dezactiveaz-o pe aceasta.",
+  last_active_reward: "E ultima recompensă activă a programului. Adaugă alta sau pune programul în ciornă înainte s-o dezactivezi.",
+  invalid_employee: "Verifică datele: email valid, nume de 1–100 de caractere și rolul.",
+  auth_user_not_found: "Nu există un cont Supabase cu acest email. Creează-l întâi în Supabase: Authentication → Users → Add user.",
+  already_employee: "Acest cont are deja un rol de angajat.",
+  employee_needs_email_account: "Contul nu are email. Angajații intră cu email și parolă.",
+  employee_is_customer: "Acest cont aparține unui client și nu poate deveni cont de angajat.",
+  employee_not_found: "Angajatul nu mai există. Reîncarcă pagina.",
+  cannot_disable_self: "Nu îți poți dezactiva propriul cont.",
+  invalid_filter: "Căutarea e prea lungă sau filtrul nu e valid.",
+  customer_not_found: "Clientul nu există.",
+  invalid_range: "Alege un interval de cel mult un an, cu data de sfârșit după cea de început.",
+};
+
+export function adminMessage(code: string): string {
+  return MESSAGES[code] ?? "Nu am primit răspuns de la server. Reîncarcă pagina și încearcă din nou.";
+}
+
+const lei = new Intl.NumberFormat("ro-RO", { maximumFractionDigits: 2 });
+export const formatLei = (v: number) => `${lei.format(v)} lei`;
+
+/** The Bucharest calendar date (YYYY-MM-DD) of `now` shifted by whole days. */
+export function bucharestDay(now: Date, offsetDays = 0): string {
+  return new Date(now.getTime() + offsetDays * 86_400_000).toLocaleDateString("en-CA", { timeZone: "Europe/Bucharest" });
+}

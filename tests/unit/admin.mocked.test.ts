@@ -1,0 +1,173 @@
+/**
+ * MOCKED tests for the owner dashboard actions and views: Supabase is an in-memory fake.
+ * The admin_* database functions themselves run for real in tests/db/admin.test.ts.
+ */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+import { BarChart } from "@/components/admin/bar-chart";
+import { LifecycleCard } from "@/components/admin/ui";
+import { AnalyticsView } from "@/components/admin/views";
+import { provisionEmployee, saveProgram, saveReward, setEmployeeStatus, setProgramStatus, setRewardActive } from "@/lib/admin-actions";
+import type { AdminProgram } from "@/lib/admin-view";
+import { adminMessage, bucharestDay, programSteps } from "@/lib/admin-view";
+import { createClient } from "@/lib/supabase/server";
+
+const ID = "4b7c3a6e-1f2d-4c8b-9a0e-5d6f7a8b9c0d";
+
+function fakeSupabase(opts: { sub?: string | null; role?: "admin" | "staff" | null; rpcError?: string; rpcData?: unknown } = {}) {
+  const rpc: [string, Record<string, unknown>][] = [];
+  const query = {
+    select: () => query,
+    eq: () => query,
+    maybeSingle: async () => ({ data: opts.role === null ? null : { id: "e1", display_name: "Proprietar", role: opts.role ?? "admin" }, error: null }),
+  };
+  vi.mocked(createClient).mockResolvedValue({
+    auth: { getClaims: async () => (opts.sub === null ? { data: null, error: null } : { data: { claims: { sub: "user-1" } }, error: null }) },
+    from: () => query,
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      rpc.push([name, args]);
+      return opts.rpcError ? { data: null, error: { message: opts.rpcError } } : { data: opts.rpcData ?? null, error: null };
+    },
+  } as never);
+  return rpc;
+}
+
+async function redirectedTo(run: () => Promise<unknown>) {
+  try {
+    await run();
+    return null;
+  } catch (e) {
+    const digest = (e as { digest?: string }).digest;
+    if (digest?.startsWith("NEXT_REDIRECT")) return digest.split(";")[2];
+    throw e;
+  }
+}
+
+const form = (o: Record<string, string>) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(o)) f.set(k, v);
+  return f;
+};
+const programForm = (o: Partial<Record<string, string>> = {}) =>
+  form({ name: "Amici", stamp_threshold: "", min_receipt_amount: "", expiry_days: "", min_minutes: "", signup_bonus: "", expected_updated_at: "", ...o } as Record<string, string>);
+
+beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.clearAllMocks();
+});
+
+describe("owner-only access [mocked]", () => {
+  it("sends anonymous visitors to /login and staff to /staff, without calling the database", async () => {
+    for (const [opts, where] of [
+      [{ sub: null }, "/login"],
+      [{ role: null }, "/login"],
+      [{ role: "staff" as const }, "/staff"],
+    ] as const) {
+      const rpc = fakeSupabase(opts);
+      expect(await redirectedTo(() => saveProgram(null, programForm({ stamp_threshold: "8" })))).toBe(where);
+      expect(await redirectedTo(() => setProgramStatus({ action: "pause", expected_updated_at: "x" }))).toBe(where);
+      expect(await redirectedTo(() => setRewardActive({ id: ID, active: false }))).toBe(where);
+      expect(await redirectedTo(() => setEmployeeStatus({ id: ID, status: "disabled" }))).toBe(where);
+      expect(rpc).toEqual([]);
+    }
+  });
+
+  it("sends the owner to /login when the database says the account is no longer an active owner", async () => {
+    fakeSupabase({ rpcError: "not_authorized" });
+    expect(await redirectedTo(() => setRewardActive({ id: ID, active: false }))).toBe("/login");
+  });
+});
+
+describe("program [mocked]", () => {
+  it("passes empty rules as NULL (not used) and never chooses a value", async () => {
+    const rpc = fakeSupabase({ rpcData: { id: ID } });
+    await saveProgram(null, programForm({ stamp_threshold: "8", min_receipt_amount: "25,50" }));
+    expect(rpc[0]).toEqual([
+      "admin_save_program",
+      { p_name: "Amici", p_stamp_threshold: 8, p_min_receipt_amount: 25.5, p_expiry_days: null, p_min_minutes: null, p_signup_bonus_stamps: null, p_expected_updated_at: null },
+    ]);
+  });
+
+  it("rejects invalid values before the database and explains database refusals", async () => {
+    const rpc = fakeSupabase();
+    for (const bad of [{ stamp_threshold: "0" }, { stamp_threshold: "2.5" }, { min_receipt_amount: "-1" }, { expiry_days: "abc" }, { name: "" }]) {
+      expect(await saveProgram(null, programForm(bad))).toMatchObject({ ok: false, message: adminMessage("invalid_program") });
+    }
+    expect(rpc).toEqual([]);
+    fakeSupabase({ rpcError: "program_needs_reward" });
+    expect(await setProgramStatus({ action: "approve_and_activate", expected_updated_at: "2026-11-28T10:00:00Z" })).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("recompensă activă"),
+    });
+    expect(await setProgramStatus({ action: "delete" as never, expected_updated_at: "x" })).toMatchObject({ ok: false });
+  });
+});
+
+describe("rewards and employees [mocked]", () => {
+  it("sends reward validity as whole Bucharest days (end exclusive) and validates cost", async () => {
+    const rpc = fakeSupabase();
+    await saveReward(null, form({ id: "", name: "Cannolo", description: "", required_stamps: "8", valid_from: "2026-07-01", valid_until: "2026-07-31" }));
+    expect(rpc[0][1]).toMatchObject({ p_reward_id: null, p_required_stamps: 8, p_valid_from: "2026-06-30T21:00:00.000Z", p_valid_until: "2026-07-31T21:00:00.000Z" });
+    await saveReward(null, form({ id: "", name: "Iarna", description: "", required_stamps: "8", valid_from: "2026-01-10", valid_until: "" }));
+    expect(rpc[1][1]).toMatchObject({ p_valid_from: "2026-01-09T22:00:00.000Z", p_valid_until: null });
+    expect(await saveReward(null, form({ id: "", name: "X", description: "", required_stamps: "", valid_from: "", valid_until: "" }))).toMatchObject({ ok: false });
+    expect(rpc).toHaveLength(2);
+  });
+
+  it("validates employee provisioning and explains why an account cannot be linked", async () => {
+    const rpc = fakeSupabase();
+    expect(await provisionEmployee(null, form({ email: "nu-e-email", display_name: "Ana", role: "staff" }))).toMatchObject({ ok: false });
+    expect(await provisionEmployee(null, form({ email: "ana@exemplu.ro", display_name: "Ana", role: "owner" }))).toMatchObject({ ok: false });
+    expect(rpc).toEqual([]);
+    fakeSupabase({ rpcError: "employee_is_customer" });
+    expect(await provisionEmployee(null, form({ email: "ana@exemplu.ro", display_name: "Ana", role: "staff" }))).toMatchObject({
+      message: expect.stringContaining("aparține unui client"),
+    });
+  });
+});
+
+describe("views", () => {
+  const program = (o: Partial<AdminProgram>): AdminProgram => ({
+    id: ID,
+    name: "Amici di Cannoleria",
+    status: "draft",
+    stamp_threshold: null,
+    min_receipt_amount: null,
+    stamp_inactivity_expiry_days: null,
+    min_minutes_between_stamps: null,
+    signup_bonus_stamps: null,
+    approved_by: null,
+    approved_at: null,
+    updated_at: "2026-11-28T10:00:00Z",
+    active_rewards: 0,
+    ...o,
+  });
+
+  it("walks the lifecycle and names the next missing step", () => {
+    expect(programSteps(null).map((s) => s.done)).toEqual([false, false, false, false, false]);
+    expect(programSteps(program({ stamp_threshold: 8 })).map((s) => s.done)).toEqual([true, true, false, false, false]);
+    expect(renderToStaticMarkup(createElement(LifecycleCard, { program: program({ stamp_threshold: 8 }) }))).toContain("cel puțin o recompensă activă");
+    expect(renderToStaticMarkup(createElement(LifecycleCard, { program: null }))).toContain("Neconfigurat");
+    const live = program({ stamp_threshold: 8, active_rewards: 1, approved_at: "2026-11-28T10:00:00Z", approved_by: "Ana", status: "active" });
+    expect(programSteps(live).every((s) => s.done)).toBe(true);
+  });
+
+  it("shows an empty chart honestly and computes Bucharest days across midnight", () => {
+    expect(renderToStaticMarkup(createElement(BarChart, { title: "Ștampile", unit: "ștampile", days: [{ day: "2026-03-01", value: 0 }] }))).toContain(
+      "Nicio înregistrare",
+    );
+    expect(bucharestDay(new Date("2026-03-01T22:30:00Z"))).toBe("2026-03-02");
+    expect(renderToStaticMarkup(createElement(AnalyticsView, { data: null, preset: 30, from: "2026-01-01", to: "2026-01-30", today: "2026-01-30" }))).toContain(
+      "cel mult un an",
+    );
+  });
+});

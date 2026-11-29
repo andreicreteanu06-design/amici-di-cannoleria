@@ -21,7 +21,7 @@ Pages that read the session render behind `<Suspense>` (required by Cache Compon
 
 ## Creating employee accounts
 
-There is no employee management screen yet (planned for the owner dashboard). Until then provisioning is manual and only someone with access to the Supabase project (dashboard / SQL Editor, i.e. the owner) can do it. Nothing turns an Auth account into an employee automatically: there is no trigger on `auth.users`, API roles cannot write `employees` (tested), and the sign-up hook is not part of this protection.
+Since Phase 6 step 2 is done from the owner dashboard (`/admin/angajati`, function `admin_provision_employee`, see ADMIN.md): the owner creates the Auth account in Supabase, then links it to a role there. The SQL below still works and is how the very first owner account is created. Nothing turns an Auth account into an employee automatically: there is no trigger on `auth.users`, API roles cannot write `employees` (tested), and the sign-up hook is not part of this protection.
 
 | Step | Who / where | What makes it safe |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ There is no employee management screen yet (planned for the owner dashboard). Un
 | 2. Employee row and role | Owner: SQL Editor (below), `role` = `staff` or `admin` | Only the database owner / secret key can insert. Migration 700 refuses a user without email or one that is a customer, so a pasted customer id cannot become staff. Audited (`employees_audit`). |
 | 3. Status | `status` defaults to `active` | Checked in the database on every request (`private.is_employee()`), never taken from the token. |
 | 4. First login | Employee: `/login` with the password handed over in person | One error message for any failure; a valid account without an active employee row is signed out. **No password-change screen yet**: the owner picks a strong password and hands it over privately; a "change password" page is still to be built. |
-| 5. Deactivation | Owner: SQL Editor `update public.employees set status = 'disabled' where id = '<employee id>';` | Immediate: every page and ledger function rechecks the status (tested with a still-valid token). Optionally also Authentication → Users → the user → ban / delete, to stop sign-in attempts. Never delete the `employees` row: ledger rows reference it. |
+| 5. Deactivation | Owner: `/admin/angajati` → Dezactivează (or SQL `update public.employees set status = 'disabled' where id = '<employee id>';`) | Immediate: every page and ledger function rechecks the status (tested with a still-valid token). Optionally also Authentication → Users → the user → ban / delete, to stop sign-in attempts. Never delete the `employees` row: ledger rows reference it. |
 
 ```sql
 -- step 2

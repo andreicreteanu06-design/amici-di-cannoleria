@@ -2,7 +2,7 @@
 
 Digital loyalty pilot for **Cannoleria Titulescu**, Bucharest. One location, mobile web for customers, wallet passes later. Not a multi-tenant SaaS.
 
-Status: **Phase 5 – staff dashboard done in code** (scan, manual code, phone lookup, stamps, rewards, activity; see docs/STAFF.md), on top of Phase 4 customer registration and its security reviews. Phone OTP registration, the customer card with QR code, profile and marketing consent are tested with mocks and a local PostgreSQL. Real Supabase phone OTP, the SMS provider and the sign-up hook are not tested yet (no Supabase project configured). Legal texts are placeholders. The loyalty program stays in draft until the owner configures and approves its rules.
+Status: **Phase 6 – owner dashboard done in code** (program rules and approval, rewards, customers, employees, analytics; see docs/ADMIN.md), on top of Phase 5 (staff dashboard, docs/STAFF.md) and Phase 4 customer registration and its security reviews. Phone OTP registration, the customer card with QR code, profile and marketing consent are tested with mocks and a local PostgreSQL. Real Supabase phone OTP, the SMS provider and the sign-up hook are not tested yet (no Supabase project configured). Legal texts are placeholders. The loyalty program stays in draft until the owner configures and approves its rules.
 
 ## Stack
 
@@ -59,7 +59,7 @@ Never prefix the secret key with `NEXT_PUBLIC_`, and never commit `.env.local`. 
 | `/termeni`, `/confidentialitate` | Program terms, privacy notice | placeholders, need approved text |
 | `/login` | Employee sign-in | works |
 | `/staff` | Staff dashboard (staff and owner): scan, find, stamp, reward, activity | protected, works (needs Supabase) |
-| `/admin` | Owner dashboard (owner only) | protected, placeholder |
+| `/admin` | Owner dashboard: program, rewards, customers, employees, analytics | protected, works (needs Supabase) |
 | `/api/health` | Liveness + "is Supabase configured" (never returns values) | works |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the structure and rules, [docs/AUTH.md](docs/AUTH.md) for employee sign-in, roles and creating employee accounts, [docs/STAFF.md](docs/STAFF.md) for the staff dashboard, [docs/CUSTOMER.md](docs/CUSTOMER.md) for customer registration, phone OTP, the card, QR tokens and the required Supabase/SMS configuration, [docs/GDPR.md](docs/GDPR.md) for personal data and consent, [docs/DATABASE.md](docs/DATABASE.md) for the schema, functions and security model, and [docs/SUPABASE-SETUP.md](docs/SUPABASE-SETUP.md) for the step-by-step setup of a development project.

@@ -12,6 +12,7 @@ PostgreSQL (Supabase). Schema in `supabase/migrations/`, applied in filename ord
 | `20261127000600_security_hardening.sql` | Phase 4.1: `get_my_card`, `rotate_card_qr_token`, `qr_token` closed to API roles, consent versions in the database, phone-only sign-up hook (see CUSTOMER.md) |
 | `20261127000700_employee_link_guard.sql` | Phase 4.2: refuses linking an employee to an Auth user without email or to a customer |
 | `20261128000800_staff_dashboard.sql` | Phase 5: `staff_card_preview`, `staff_find_customer`, `award_stamp_by_phone`, `staff_recent_operations` (see STAFF.md) |
+| `20261128000900_owner_dashboard.sql` | Phase 6: the owner's write path (`admin_save_program`, `admin_set_program_status`, rewards, employees) and reads (customers, overview, analytics), see ADMIN.md |
 
 `supabase/seed.sql` is for local development only (fictional customers and a draft program).
 
@@ -93,7 +94,7 @@ Errors: `not_authorized`, `reason_required`, `idempotency_key_required`, `transa
 | active customer (phone verified, linked `customers` row) | own profile and consents; live program and its active rewards (card and ledger only through `get_my_card`) | `get_my_card`, `register_customer`, `set_marketing_consent`, `rotate_card_qr_token` (own card); ledger functions raise `not_authorized` |
 | `supabase_auth_admin` (Supabase Auth) | none | `private.hook_before_user_created` |
 | active `staff` | read operational tables, except `loyalty_cards.qr_token` | `calculate_stamp_balance`, `award_stamp`, `redeem_reward`, `staff_card_preview`, `staff_find_customer`, `award_stamp_by_phone`, `staff_recent_operations` |
-| active `admin` (owner) | the above plus `consents`, `audit_logs` | the above plus `reverse_stamp_transaction`, `rotate_card_qr_token` (any card) |
+| active `admin` (owner) | the above plus `consents`, `audit_logs` | the above plus `reverse_stamp_transaction`, `rotate_card_qr_token` (any card) and the `admin_*` functions (ADMIN.md) |
 | `service_role` (secret key) | everything, bypasses RLS | all; the ledger functions still need an employee session |
 
 The ledger functions are `SECURITY DEFINER` and identify the caller with `auth.uid()`. The server must call them with the employee's own Supabase session (`lib/supabase/server.ts`), not the secret key. RLS helpers live in the `private` schema, which the Supabase API does not expose.
@@ -101,7 +102,6 @@ The ledger functions are `SECURITY DEFINER` and identify the caller with `auth.u
 ## Not in Phase 2 (decided later)
 
 - The signup bonus: `register_customer` (Phase 4) does not award it yet; it needs an owner decision and an active program.
-- Owner configuration of programs and rewards from the dashboard (Phase 6): today only the database owner can edit them.
 - Referral rewards and offers logic.
 - GDPR erasure (anonymizing a customer while keeping the ledger).
 

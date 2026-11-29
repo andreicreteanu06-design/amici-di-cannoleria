@@ -72,3 +72,43 @@ export const AlertIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M12 8v4.5M12 16h.01" />
   </Icon>
 );
+
+export const HomeIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1Z" />
+  </Icon>
+);
+
+export const StampIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="8" />
+    <path d="m8.5 12.2 2.4 2.4 4.6-4.8" />
+  </Icon>
+);
+
+export const UsersIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <circle cx="9" cy="8.5" r="3.25" />
+    <path d="M3.5 19c.9-3 3-4.75 5.5-4.75S13.6 16 14.5 19M15.5 5.6a3.25 3.25 0 0 1 0 5.8M17.5 14.6c1.4.7 2.4 2.2 3 4.4" />
+  </Icon>
+);
+
+export const BadgeIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <rect x="5" y="3.5" width="14" height="17" rx="2" />
+    <circle cx="12" cy="10" r="2.75" />
+    <path d="M8.5 17c.6-1.8 1.9-2.75 3.5-2.75s2.9.95 3.5 2.75M10 3.5v2h4v-2" />
+  </Icon>
+);
+
+export const ChartIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M4 20h16M7 16v-4M12 16V7M17 16v-6" />
+  </Icon>
+);
+
+export const CounterIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M4 10h16l-1.5-5h-13ZM5 10v9h14v-9M9.5 19v-5h5v5" />
+  </Icon>
+);
