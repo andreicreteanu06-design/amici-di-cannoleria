@@ -1,5 +1,5 @@
 import "server-only";
-import type { AdminEmployee, AdminProgram, AdminRedemption, AdminReward, Analytics, CustomerDetail, CustomerRow, Overview } from "@/lib/admin-view";
+import type { AdminEmployee, CustomerEvent, AdminProgram, AdminRedemption, AdminReward, Analytics, CustomerDetail, CustomerRow, Overview } from "@/lib/admin-view";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -24,6 +24,7 @@ export const getRewards = () => rpc<AdminReward[]>("admin_list_rewards");
 export const getRedemptions = () => rpc<AdminRedemption[]>("admin_list_redemptions", { p_limit: 50 });
 export const getEmployees = () => rpc<AdminEmployee[]>("admin_list_employees");
 export const getCustomer = (id: string) => rpc<CustomerDetail>("admin_customer_detail", { p_customer_id: id });
+export const getCustomerEvents = (id: string) => rpc<CustomerEvent[]>("admin_customer_events", { p_customer_id: id });
 export const getAnalytics = (from: string, to: string) => rpc<Analytics>("admin_analytics", { p_from: from, p_to: to });
 
 export const CUSTOMER_PAGE = 25;

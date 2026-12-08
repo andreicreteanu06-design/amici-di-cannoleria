@@ -32,7 +32,11 @@ export async function requireCustomer(): Promise<Customer> {
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims?.sub) redirect("/card/intrare");
   const customer = await getCurrentCustomer(supabase);
-  if (!customer) redirect("/inscriere?neinscris=1");
+  if (!customer) {
+    // A blocked customer would otherwise land on the registration form.
+    const { data: status } = await supabase.rpc("my_customer_status");
+    redirect(status === "blocked" ? "/card/suspendat" : "/inscriere?neinscris=1");
+  }
   return customer;
 }
 

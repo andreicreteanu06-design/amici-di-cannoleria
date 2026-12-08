@@ -15,7 +15,7 @@ vi.mock("@supabase/ssr", () => ({ createServerClient: vi.fn() }));
 
 import { createServerClient } from "@supabase/ssr";
 import { requireCustomer } from "@/lib/customer";
-import { finishPhoneSignIn, signOutCustomer, updateMarketingConsent } from "@/lib/customer-actions";
+import { finishPhoneSignIn, rotateMyQrCode, signOutCustomer, updateMarketingConsent } from "@/lib/customer-actions";
 import { BAD_CODE, cleanCode, SEND_FAILED, sendCode, VERIFY_FAILED, verifyCode } from "@/lib/phone-otp";
 import { CONSENT_VERSIONS } from "@/lib/registration";
 import { createClient } from "@/lib/supabase/server";
@@ -30,7 +30,8 @@ function fakeSupabase(
     otpError?: { message: string; status?: number };
     verifyError?: boolean;
     rpcError?: string;
-    rpcData?: Record<string, unknown>;
+    rpcErrorOn?: string;
+    rpcData?: unknown;
   } = {},
 ) {
   const calls = {
@@ -70,7 +71,9 @@ function fakeSupabase(
     from: () => query,
     rpc: async (name: string, args: Record<string, unknown>) => {
       calls.rpc.push([name, args]);
-      return opts.rpcError ? { data: null, error: { message: opts.rpcError } } : { data: opts.rpcData ?? { marketing: true }, error: null };
+      return opts.rpcError && (!opts.rpcErrorOn || opts.rpcErrorOn === name)
+        ? { data: null, error: { message: opts.rpcError } }
+        : { data: opts.rpcData ?? { marketing: true }, error: null };
     },
   };
   vi.mocked(createClient).mockResolvedValue(client as never);
@@ -286,5 +289,34 @@ describe("customer sign-out [mocked]", () => {
     const client = fakeSupabase({ sub: "user-1", customer: { id: "c1", full_name: "Maria" } });
     expect(await redirectedTo(() => signOutCustomer())).toBe("/card/intrare");
     expect(client.calls.signOut).toBe(1);
+  });
+});
+
+describe("QR code rotation by the customer [mocked]", () => {
+  it("needs a signed-in customer and calls nothing otherwise", async () => {
+    const client = fakeSupabase();
+    expect(await redirectedTo(() => rotateMyQrCode())).toBe("/card/intrare");
+    expect(client.calls.rpc).toEqual([]);
+  });
+
+  it("rotates the card from the customer's own session, never an id sent by the browser", async () => {
+    const client = fakeSupabase({ sub: "user-1", customer: { id: "c1", full_name: "Maria" }, rpcData: { card: { id: "own-card" } } });
+    expect(await rotateMyQrCode()).toMatchObject({ ok: true });
+    expect(client.calls.rpc).toEqual([
+      ["get_my_card", undefined],
+      ["rotate_card_qr_token", { p_card_id: "own-card" }],
+    ]);
+  });
+
+  it("asks the customer to wait after a recent change", async () => {
+    fakeSupabase({ sub: "user-1", customer: { id: "c1", full_name: "Maria" }, rpcData: { card: { id: "own-card" } }, rpcError: "rotation_too_soon", rpcErrorOn: "rotate_card_qr_token" });
+    expect(await rotateMyQrCode()).toMatchObject({ ok: false, message: expect.stringContaining("minut") });
+  });
+});
+
+describe("blocked customer [mocked]", () => {
+  it("sends a blocked customer to a clear message instead of the registration form", async () => {
+    fakeSupabase({ sub: "user-1", customer: null, rpcData: "blocked" });
+    expect(await redirectedTo(() => requireCustomer())).toBe("/card/suspendat");
   });
 });

@@ -43,6 +43,14 @@ from public.employees e join auth.users u on u.id = e.auth_user_id order by e.cr
 
 Role changes (`staff` ↔ `admin`) are an `update public.employees set role = …` by the owner, also audited. The first account must be the owner's (`admin`); setup order: [SUPABASE-SETUP.md](SUPABASE-SETUP.md).
 
+## Password reset (Phase 8A)
+
+- **Employee:** `/login` → "Ai uitat parola?" → `/login/resetare`: the same answer for every address (no account enumeration) → Supabase sends the recovery email.
+- **Owner for an employee:** `/admin/angajati` → "Trimite link pentru parolă nouă" (owner-only server action; the address comes from the database, not the browser).
+- **Link:** `/auth/confirm?token_hash=…&type=recovery` (Route Handler) verifies the token on the server and always continues to `/login/parola-noua`; any other type, a missing or expired token → `/login?eroare=link`. No redirect target is read from the URL.
+- **New password:** 10–72 characters, typed twice; Supabase `updateUser`. Then the account continues to `/staff` or `/admin` only if it is an active employee, otherwise it is signed out.
+- **Needs the real project:** the "Reset Password" email template and custom SMTP ([SUPABASE-SETUP.md](SUPABASE-SETUP.md#5-configure-auth-before-any-sms-or-user)). Only mocked tests so far.
+
 ## Supabase project settings (required)
 
 - **"Allow new users to sign up" must stay ON**, because customer phone OTP creates the Auth user on first sign-in (Phase 4). This replaces the Phase 3 advice to switch it off.

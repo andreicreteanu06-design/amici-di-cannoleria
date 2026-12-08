@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentEmployee } from "@/lib/auth";
-import type { AdminProgram, AdminResult } from "@/lib/admin-view";
+import type { AdminEmployee, AdminProgram, AdminResult } from "@/lib/admin-view";
 import { adminMessage } from "@/lib/admin-view";
 import { createClient } from "@/lib/supabase/server";
 
@@ -194,4 +194,62 @@ export async function setEmployeeStatus(input: z.input<typeof EmployeeStatus>): 
   if (error) return fail(error.message);
   revalidatePath("/admin/angajati");
   return { ok: true, data: null, message: parsed.data.status === "disabled" ? "Contul a fost dezactivat." : "Contul e din nou activ." };
+}
+
+const CustomerStatusInput = z
+  .object({ customerId: z.uuid(), status: z.enum(["active", "blocked"]), reason: z.string().trim().max(300) })
+  .refine((v) => v.status === "active" || v.reason.length >= 3);
+
+/** Blocks (with a reason) or unblocks a customer. Ledger and balance are untouched. */
+export async function setCustomerStatus(input: z.input<typeof CustomerStatusInput>): Promise<AdminResult> {
+  const parsed = CustomerStatusInput.safeParse(input);
+  if (!parsed.success) return fail("invalid_status_change");
+  const supabase = await ownerClient();
+  const { customerId, status, reason } = parsed.data;
+  const { error } = await supabase.rpc("admin_set_customer_status", { p_customer_id: customerId, p_status: status, p_reason: reason || null });
+  if (error) return fail(error.message);
+  revalidatePath("/admin/clienti", "layout");
+  return {
+    ok: true,
+    data: null,
+    message: status === "blocked" ? "Clientul a fost blocat. Nu mai poate primi ștampile sau recompense." : "Clientul a fost deblocat.",
+  };
+}
+
+const CustomerRef = z.object({ customerId: z.uuid() });
+
+/** Replaces a customer's QR code; the card is looked up on the server, the old code stops working at once. */
+export async function rotateCustomerQr(input: z.input<typeof CustomerRef>): Promise<AdminResult> {
+  const parsed = CustomerRef.safeParse(input);
+  if (!parsed.success) return fail("customer_not_found");
+  const supabase = await ownerClient();
+  const { data: card } = await supabase
+    .from("loyalty_cards")
+    .select("id")
+    .eq("customer_id", parsed.data.customerId)
+    .eq("status", "active")
+    .maybeSingle();
+  if (!card) return fail("card_not_active");
+  const { error } = await supabase.rpc("rotate_card_qr_token", { p_card_id: card.id });
+  if (error) return fail(error.message);
+  revalidatePath("/admin/clienti", "layout");
+  return { ok: true, data: null, message: "Codul clientului a fost schimbat. Codul vechi nu mai funcționează." };
+}
+
+const EmployeeRef = z.object({ employeeId: z.uuid() });
+
+/**
+ * Sends Supabase's password-reset email to an employee. The address is the one stored for that
+ * employee (never sent by the browser); the owner never sees or sets the password.
+ */
+export async function sendEmployeePasswordReset(input: z.input<typeof EmployeeRef>): Promise<AdminResult> {
+  const parsed = EmployeeRef.safeParse(input);
+  if (!parsed.success) return fail("employee_not_found");
+  const supabase = await ownerClient();
+  const { data } = await supabase.rpc("admin_list_employees");
+  const email = (data as AdminEmployee[] | null)?.find((e) => e.id === parsed.data.employeeId)?.email;
+  if (!email) return fail("employee_not_found");
+  const { error } = await supabase.auth.resetPasswordForEmail(email);
+  if (error) return fail("reset_failed");
+  return { ok: true, data: null, message: `Am trimis linkul pentru o parolă nouă la ${email}. Este valabil o perioadă scurtă.` };
 }

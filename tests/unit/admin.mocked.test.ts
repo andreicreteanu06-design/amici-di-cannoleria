@@ -12,23 +12,39 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 import { BarChart } from "@/components/admin/bar-chart";
 import { LifecycleCard } from "@/components/admin/ui";
 import { AnalyticsView } from "@/components/admin/views";
-import { provisionEmployee, saveProgram, saveReward, setEmployeeStatus, setProgramStatus, setRewardActive } from "@/lib/admin-actions";
+import {
+  provisionEmployee,
+  rotateCustomerQr,
+  saveProgram,
+  saveReward,
+  setCustomerStatus,
+  setEmployeeStatus,
+  setProgramStatus,
+  setRewardActive,
+} from "@/lib/admin-actions";
 import type { AdminProgram } from "@/lib/admin-view";
 import { adminMessage, bucharestDay, programSteps } from "@/lib/admin-view";
 import { createClient } from "@/lib/supabase/server";
 
 const ID = "4b7c3a6e-1f2d-4c8b-9a0e-5d6f7a8b9c0d";
 
-function fakeSupabase(opts: { sub?: string | null; role?: "admin" | "staff" | null; rpcError?: string; rpcData?: unknown } = {}) {
+function fakeSupabase(opts: { sub?: string | null; role?: "admin" | "staff" | null; rpcError?: string; rpcData?: unknown; cardId?: string | null } = {}) {
   const rpc: [string, Record<string, unknown>][] = [];
   const query = {
     select: () => query,
     eq: () => query,
     maybeSingle: async () => ({ data: opts.role === null ? null : { id: "e1", display_name: "Proprietar", role: opts.role ?? "admin" }, error: null }),
   };
+  const cardQuery = {
+    eq: () => cardQuery,
+    maybeSingle: async () => ({ data: opts.cardId === null ? null : { id: opts.cardId ?? "card-1" }, error: null }),
+  };
   vi.mocked(createClient).mockResolvedValue({
     auth: { getClaims: async () => (opts.sub === null ? { data: null, error: null } : { data: { claims: { sub: "user-1" } }, error: null }) },
-    from: () => query,
+    from: (table: string) =>
+      table === "loyalty_cards"
+        ? { select: () => cardQuery, eq: () => cardQuery }
+        : query,
     rpc: async (name: string, args: Record<string, unknown>) => {
       rpc.push([name, args]);
       return opts.rpcError ? { data: null, error: { message: opts.rpcError } } : { data: opts.rpcData ?? null, error: null };
@@ -169,5 +185,52 @@ describe("views", () => {
     expect(renderToStaticMarkup(createElement(AnalyticsView, { data: null, preset: 30, from: "2026-01-01", to: "2026-01-30", today: "2026-01-30" }))).toContain(
       "cel mult un an",
     );
+  });
+});
+
+describe("customer status and QR rotation by the owner [mocked]", () => {
+  it("keeps staff and visitors out without calling the database", async () => {
+    for (const [opts, where] of [
+      [{ role: "staff" as const }, "/staff"],
+      [{ sub: null }, "/login"],
+    ] as const) {
+      const rpc = fakeSupabase(opts);
+      expect(await redirectedTo(() => setCustomerStatus({ customerId: ID, status: "blocked", reason: "motiv" }))).toBe(where);
+      expect(await redirectedTo(() => rotateCustomerQr({ customerId: ID }))).toBe(where);
+      expect(rpc).toEqual([]);
+    }
+  });
+
+  it("validates before the database: a real id, a known status, a reason to block", async () => {
+    const rpc = fakeSupabase();
+    for (const bad of [
+      { customerId: "x", status: "blocked", reason: "motiv" },
+      { customerId: ID, status: "deleted", reason: "motiv" },
+      { customerId: ID, status: "blocked", reason: "  " },
+    ]) {
+      expect(await setCustomerStatus(bad as never)).toMatchObject({ ok: false });
+    }
+    expect(await rotateCustomerQr({ customerId: "x" })).toMatchObject({ ok: false });
+    expect(rpc).toEqual([]);
+  });
+
+  it("blocks with the trimmed reason and unblocks without one", async () => {
+    const rpc = fakeSupabase({ rpcData: { status: "blocked" } });
+    expect(await setCustomerStatus({ customerId: ID, status: "blocked", reason: "  card pierdut " })).toMatchObject({ ok: true });
+    expect(await setCustomerStatus({ customerId: ID, status: "active", reason: "" })).toMatchObject({ ok: true });
+    expect(rpc).toEqual([
+      ["admin_set_customer_status", { p_customer_id: ID, p_status: "blocked", p_reason: "card pierdut" }],
+      ["admin_set_customer_status", { p_customer_id: ID, p_status: "active", p_reason: null }],
+    ]);
+  });
+
+  it("rotates the customer's active card found on the server and explains a repeat", async () => {
+    const rpc = fakeSupabase({ cardId: "card-7" });
+    expect(await rotateCustomerQr({ customerId: ID })).toMatchObject({ ok: true });
+    expect(rpc).toEqual([["rotate_card_qr_token", { p_card_id: "card-7" }]]);
+    fakeSupabase({ rpcError: "rotation_too_soon" });
+    expect(await rotateCustomerQr({ customerId: ID })).toMatchObject({ ok: false, message: expect.stringContaining("minut") });
+    fakeSupabase({ cardId: null });
+    expect(await rotateCustomerQr({ customerId: ID })).toMatchObject({ ok: false });
   });
 });

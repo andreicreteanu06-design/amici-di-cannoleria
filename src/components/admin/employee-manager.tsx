@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState, useTransition } from "react";
-import { provisionEmployee, setEmployeeStatus } from "@/lib/admin-actions";
+import { provisionEmployee, sendEmployeePasswordReset, setEmployeeStatus } from "@/lib/admin-actions";
 import type { AdminEmployee, AdminResult } from "@/lib/admin-view";
 import { danger, field, fmtDate, Notice, primary, secondary } from "./ui";
 
@@ -65,6 +65,11 @@ export function EmployeeManager({ employees, selfId }: { employees: AdminEmploye
   const [result, setResult] = useState<AdminResult | null>(null);
   const [pending, start] = useTransition();
 
+  const sendReset = (e: AdminEmployee) =>
+    start(async () => {
+      setResult(await sendEmployeePasswordReset({ employeeId: e.id }));
+    });
+
   const change = (e: AdminEmployee, status: "active" | "disabled") =>
     start(async () => {
       const r = await setEmployeeStatus({ id: e.id, status });
@@ -102,6 +107,12 @@ export function EmployeeManager({ employees, selfId }: { employees: AdminEmploye
                 {e.last_operation_at ? ` · ultima operație ${fmtDate(e.last_operation_at)}` : ""} · din {fmtDate(e.created_at)}
               </p>
             </div>
+            <div className="flex flex-wrap gap-2">
+            {e.email && e.status === "active" && (
+              <button type="button" className={secondary} disabled={pending} onClick={() => sendReset(e)}>
+                Trimite link pentru parolă nouă
+              </button>
+            )}
             {e.id !== selfId &&
               (e.status === "active" ? (
                 <button type="button" className={secondary} disabled={pending} onClick={() => (setResult(null), setConfirm(e))}>
@@ -112,6 +123,7 @@ export function EmployeeManager({ employees, selfId }: { employees: AdminEmploye
                   Reactivează
                 </button>
               ))}
+            </div>
           </li>
         ))}
       </ul>

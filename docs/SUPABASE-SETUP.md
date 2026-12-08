@@ -45,7 +45,7 @@ Sources: Supabase docs (rate limits, CAPTCHA, phone login, auth hooks, CLI), Ver
 
 ## 3. Apply the migrations
 
-Apply each file exactly once, in this order. No extension is needed (`gen_random_uuid()` is built in).
+Apply each file exactly once, in this order (100 → 1000). No extension is needed (`gen_random_uuid()` is built in).
 
 | File | Adds |
 | --- | --- |
@@ -58,6 +58,7 @@ Apply each file exactly once, in this order. No extension is needed (`gen_random
 | `20261127000700_employee_link_guard.sql` | guard on linking an Auth account to an employee |
 | `20261128000800_staff_dashboard.sql` | staff preview, phone lookup, recent operations |
 | `20261128000900_owner_dashboard.sql` | owner `admin_*` functions |
+| `20261208001000_pre_pilot.sql` | QR rotation repeat guard, owner block/unblock and customer history, `my_customer_status` |
 
 Choose **one** method per project (the SQL Editor does not record migration history, so the CLI would try to apply the files again):
 
@@ -95,7 +96,7 @@ where n.nspname in ('public', 'private')
   and (not coalesce(p.proconfig, '{}') @> array['search_path=""'] or pg_get_userbyid(p.proowner) <> 'postgres');
 ```
 
-This one must list exactly the 29 names in `AUTHENTICATED_API` in `tests/db/catalog.ts` (the ledger, customer, staff and owner functions and three RLS helpers):
+This one must list exactly the 32 names in `AUTHENTICATED_API` in `tests/db/catalog.ts` (the ledger, customer, staff and owner functions and three RLS helpers):
 
 ```sql
 select n.nspname || '.' || p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -110,6 +111,8 @@ If a check fails, stop and fix the privileges before going on. Never "fix" it by
 - [ ] **Allow new users to sign up: ON** (the first verified code creates the customer's Auth user).
 - [ ] **Email provider: ON** (staff and owner sign in with email and password), email confirmation ON; staff accounts are created already confirmed (section 9).
 - [ ] **Anonymous sign-ins: OFF**. No OAuth, SSO or Web3 provider.
+- [ ] **Staff password reset** (Phase 8A). Authentication → Emails → **Reset Password** template: make the link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery` (the app checks the token on the server and works when the email is opened on another device). Site URL must be the app's URL. _Verify_ the template variables in the dashboard.
+- [ ] **Custom SMTP** (Authentication → Emails → SMTP) before real staff use the reset: Supabase's built-in sender is for testing and heavily rate-limited. Provider and sender address _[DE DECIS]_ by the client.
 - [ ] Optional: shorter JWT expiry (default 3600 s). A disabled employee is refused by the database on the next call whatever the token says.
 
 ## 6. SMS and OTP

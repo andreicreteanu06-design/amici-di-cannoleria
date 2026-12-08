@@ -67,3 +67,25 @@ export async function signOutCustomer() {
   await supabase.auth.signOut();
   redirect("/card/intrare");
 }
+
+const ROTATE_FAILED = "Codul nu a putut fi schimbat acum. Încearcă din nou în câteva minute.";
+
+/**
+ * Replaces the signed-in customer's QR code (lost phone, shared photo). The card comes from the
+ * customer's own session (get_my_card), never from the browser; the old code stops working at once.
+ */
+export async function rotateMyQrCode(): Promise<{ ok: boolean; message: string }> {
+  const supabase = await createClient();
+  if (!(await getCurrentCustomer(supabase))) redirect("/card/intrare");
+  const { data: mine } = await supabase.rpc("get_my_card");
+  const cardId = (mine as { card?: { id?: string } | null } | null)?.card?.id;
+  if (!cardId) return { ok: false, message: ROTATE_FAILED };
+  const { error } = await supabase.rpc("rotate_card_qr_token", { p_card_id: cardId });
+  if (error) {
+    return {
+      ok: false,
+      message: error.message === "rotation_too_soon" ? "Ai schimbat codul acum un minut. Mai așteaptă puțin și încearcă din nou." : ROTATE_FAILED,
+    };
+  }
+  return { ok: true, message: "Codul a fost schimbat. Codul vechi nu mai funcționează." };
+}

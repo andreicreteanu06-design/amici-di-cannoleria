@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ActivityList } from "@/components/staff/activity-list";
 import { BackIcon } from "@/components/staff/icons";
-import type { AdminRedemption, Analytics, CustomerDetail, CustomerRow, Overview } from "@/lib/admin-view";
+import type { AdminRedemption, Analytics, CustomerDetail, CustomerEvent, CustomerRow, Overview } from "@/lib/admin-view";
+import { CustomerAdmin } from "./customer-admin";
 import type { Operation } from "@/lib/staff-view";
 import { stamps } from "@/lib/ro";
 import { BarChart } from "./bar-chart";
@@ -109,7 +110,13 @@ export function CustomerListView(props: {
   );
 }
 
-export function CustomerDetailView({ detail: d }: { detail: CustomerDetail | null }) {
+const EVENT: Record<string, string> = {
+  "customer.blocked": "Blocat",
+  "customer.unblocked": "Deblocat",
+  "card.qr_rotated": "Cod QR schimbat",
+};
+
+export function CustomerDetailView({ detail: d, events }: { detail: CustomerDetail | null; events: CustomerEvent[] | null }) {
   const back = (
     <Link href="/admin/clienti" className="-ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-lg px-2 font-medium hover:bg-ink/5">
       <BackIcon width={20} height={20} /> Clienți
@@ -170,6 +177,25 @@ export function CustomerDetailView({ detail: d }: { detail: CustomerDetail | nul
             <p className="text-sm text-ink/72">
               Acordul pentru marketing îl schimbă doar clientul, din profilul lui. Deschiderea acestei pagini se înregistrează în jurnalul de acces.
             </p>
+          </Panel>
+          <Panel title="Cont și cod">
+            {c.status === "blocked" && <p className="rounded-xl bg-red-50 p-3 font-medium text-red-900">Client blocat: nu primește ștampile sau recompense.</p>}
+            <CustomerAdmin customerId={c.id} status={c.status} hasCard={card?.status === "active"} />
+            {events === null ? (
+              <LoadError what="istoricul contului" />
+            ) : events.length > 0 ? (
+              <ul className="divide-y divide-ink/[0.08] overflow-hidden rounded-2xl bg-ink/[0.04]">
+                {events.map((e, i) => (
+                  <li key={`${e.at}-${i}`} className="flex flex-col gap-0.5 px-4 py-3">
+                    <span className="font-medium">{EVENT[e.action] ?? e.action}</span>
+                    <span className="text-sm text-ink/72 tabular-nums">
+                      {fmtDateTime(e.at)} · {e.by}
+                      {e.reason ? ` · ${e.reason}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </Panel>
         </div>
 

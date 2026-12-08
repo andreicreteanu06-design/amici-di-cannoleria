@@ -218,7 +218,8 @@ describe("registration does not reveal which emails belong to customers", () => 
 });
 
 describe("QR token rotation under concurrency and with existing history (Phase 4.2)", () => {
-  it("serializes two rotations of the same card: both succeed, the last token wins, both are audited", async () => {
+  // Phase 8A (migration 1000): the second of two simultaneous rotations is refused instead of rotating twice.
+  it("serializes two rotations of the same card: the first wins, the second is refused, one is audited", async () => {
     const a = await createRegisteredCustomer(db);
     const admin = await createEmployee(db, "admin");
     const first = await openTx(db, a.authUid);
@@ -227,10 +228,11 @@ describe("QR token rotation under concurrency and with existing history (Phase 4
     expect(await stateAfter(second, 300)).toBe("pending"); // waits for the row lock
     const { rows: mid } = await first.query("select (public.get_my_card() -> 'card' ->> 'qr_token') as t");
     await first.commit();
-    await second;
+    await expect(second).rejects.toThrow(/rotation_too_soon/);
     const final = await tokenOf(a.cardId);
-    expect(new Set([a.qrToken, mid[0].t, final]).size).toBe(3);
-    expect(await count(db, "select 1 from public.audit_logs where action = 'card.qr_rotated' and target_id = $1", [a.cardId])).toBe(2);
+    expect(final).toBe(mid[0].t);
+    expect(final).not.toBe(a.qrToken);
+    expect(await count(db, "select 1 from public.audit_logs where action = 'card.qr_rotated' and target_id = $1", [a.cardId])).toBe(1);
   });
 
   it("refuses a scan with the old token that was waiting while the rotation committed", async () => {

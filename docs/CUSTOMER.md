@@ -95,6 +95,9 @@ They are added to the employee policies (Postgres OR-s permissive policies), so 
 
 ## QR token
 
+**New code (Phase 8A).** On the card, "Codul a ajuns la altcineva?" → "Schimbă codul" (confirmed) calls `rotateMyQrCode`, which takes the card from the customer's own session and calls `rotate_card_qr_token`; the old code stops working at once, the balance stays, one change per minute. A **blocked** customer is sent to `/card/suspendat` (a plain message, no reason given) instead of the registration form, using `my_customer_status()` (own status only).
+
+
 - `loyalty_cards.qr_token`: 64 hex characters, generated in the database from two `gen_random_uuid()` values (2 × 122 random bits from PostgreSQL's cryptographic random source, 244 bits in total), unique.
 - The QR code encodes only this token: no phone, email, name or database id. It is rendered on the server as an SVG data URL (`qrcode` package).
 - **No API role can list tokens** (600): `qr_token` is excluded from the column privileges of `authenticated`, so neither staff nor the owner can read or filter on it through the Data API. Staff get the token only by scanning the customer's QR; `award_stamp` and `redeem_reward` (SECURITY DEFINER) still match it. A customer gets their own token only from `get_my_card()`.
@@ -198,5 +201,4 @@ No new variables for the app. The real integration tests need the variables list
 - CAPTCHA: the token is passed from the browser to Supabase; the widget and the provider choice are pending.
 - No profile editing, data export or account deletion yet: requests are handled manually (checklist in [GDPR.md](GDPR.md)).
 - Legal texts are placeholders; consent versions are `draft-2026-11`.
-- QR rotation has no screen yet.
 - Brand: colors are provisional, from the public website; official palette, fonts, SVG logo and favicon are still missing.

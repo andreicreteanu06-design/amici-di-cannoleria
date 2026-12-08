@@ -65,6 +65,8 @@ export type CustomerDetail = {
   transactions: { at: string; type: string; delta: number; reason: string | null; employee: string | null; reward: string | null; reversed: boolean }[];
 };
 
+export type CustomerEvent = { at: string; action: string; by: string; reason: string | null };
+
 export type Overview = {
   program: AdminProgram | null;
   customers_total: number;
@@ -124,6 +126,11 @@ const MESSAGES: Record<string, string> = {
   cannot_disable_self: "Nu îți poți dezactiva propriul cont.",
   invalid_filter: "Căutarea e prea lungă sau filtrul nu e valid.",
   customer_not_found: "Clientul nu există.",
+  invalid_status_change: "Pentru blocare scrie motivul (3–300 de caractere). Un cont anonimizat nu se mai poate schimba.",
+  status_unchanged: "Contul are deja această stare. Reîncarcă pagina.",
+  card_not_active: "Clientul nu are un card activ.",
+  reset_failed: "Emailul nu a putut fi trimis acum (poate s-a cerut deja unul recent). Încearcă din nou peste câteva minute.",
+  rotation_too_soon: "Codul a fost schimbat acum mai puțin de un minut. Încearcă din nou peste un minut.",
   invalid_range: "Alege un interval de cel mult un an, cu data de sfârșit după cea de început.",
 };
 

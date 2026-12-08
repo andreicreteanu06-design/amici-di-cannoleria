@@ -9,11 +9,15 @@ For the owner of Cannoleria Titulescu (employee role `admin`). Same visual langu
 | `/admin` | Program lifecycle card (Ciornă → Reguli → Recompense → Aprobare → Activ) with the next step, four figures with definitions, last 14 days of stamps, recent activity | `admin_overview`, `admin_analytics`, `staff_recent_operations` |
 | `/admin/program` | Enter the rules (empty = rule not used, shown as "Neconfigurat"), save the draft, approve and activate, pause, resume, back to draft | `admin_get_program`, `admin_save_program`, `admin_set_program_status` |
 | `/admin/recompense` | Add, edit, activate and deactivate rewards; see how often each was given and the last 50 redemptions (date, customer as first name + initial, employee, cost recorded at the time) | `admin_list_rewards`, `admin_list_redemptions`, `admin_save_reward`, `admin_set_reward_active` |
-| `/admin/clienti`, `/admin/clienti/[id]` | Search by name or phone (07… or +407…), filter by status, open a profile: balance, last 100 ledger entries, marketing choice (read-only) | `admin_list_customers`, `admin_customer_detail` |
+| `/admin/clienti`, `/admin/clienti/[id]` | Search by name or phone (07… or +407…), filter by status, open a profile: balance, last 100 ledger entries, marketing choice (read-only); block / unblock (reason required to block) and a new QR code, each confirmed first; history of blocks and code changes | `admin_list_customers`, `admin_customer_detail`, `admin_set_customer_status`, `rotate_card_qr_token`, `admin_customer_events` |
 | `/admin/angajati` | See staff with email, role, status and activity; link a new account; disable or re-enable | `admin_list_employees`, `admin_provision_employee`, `admin_set_employee_status` |
 | `/admin/analize` | 7/30/90 days or a custom range: registrations, active customers, stamps, rewards per day, operations per employee | `admin_analytics` |
 
 ## Rules the database enforces
+
+- **Blocking a customer** (Phase 8A) stops every loyalty operation: the ledger and staff functions refuse customers that are not active. The ledger and balance stay; unblocking restores them as they were. An anonymized customer cannot be changed. Blocks, unblocks and QR rotations are audited (who, when, reason) and shown in the profile without any token.
+- **New QR code**: one rotation per card per minute (also against two requests at once); the old code stops working at once.
+- **Password reset for staff**: "Trimite link pentru parolă nouă" in `/admin/angajati` sends Supabase's recovery email to the address stored for that employee. The owner never sees or sets a password.
 
 - Every `admin_*` function checks an **active** owner in the database (`private.require_employee(['admin'])`); staff, disabled owners, customers and anonymous callers are refused (tested). Server Actions check the role again and validate input with Zod; pages call `requireEmployee(["admin"])`.
 - API roles still have **no direct write access** to configuration tables (tested): the functions are the only write path.

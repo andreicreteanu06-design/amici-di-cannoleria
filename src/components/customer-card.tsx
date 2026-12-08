@@ -1,6 +1,7 @@
 import QRCode from "qrcode";
 import { CardStack, type StackCard } from "@/components/card-stack";
 import { CopyButton } from "@/components/copy-button";
+import { RotateCode } from "@/components/rotate-code";
 import { groupClass } from "@/components/customer-shell";
 import type { CardReward, CardView } from "@/lib/card-view";
 import type { CardData } from "@/lib/customer";
@@ -162,6 +163,15 @@ export async function CustomerCard({ data }: { data: CardData }) {
               <p className="rounded-xl bg-ink/[0.05] p-3 text-center font-mono text-base leading-relaxed break-words">{groupQrToken(card.qrToken)}</p>
               <CopyButton text={card.qrToken} label="Copiază codul" />
             </div>
+          </details>
+          <details className="group w-full text-left">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-1.5 [&::-webkit-details-marker]:hidden">
+              <span className="underline decoration-accent decoration-2 underline-offset-4">Codul a ajuns la altcineva?</span>
+              <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="transition-transform duration-200 group-open:rotate-180">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <RotateCode />
           </details>
         </div>
       ) : (
