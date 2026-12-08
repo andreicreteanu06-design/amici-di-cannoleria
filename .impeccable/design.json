@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-29T12:00:00Z",
+  "generatedAt": "2026-12-08T12:00:00Z",
   "title": "Design System: Amici di Cannoleria",
   "extensions": {
-    "provisional": "Palette and fonts are not official. The palette is taken from the public Cannoleria website; Bricolage Grotesque and the system UI stack are placeholders. The official palette, fonts and SVG logo are still owed by the client.",
+    "provisional": "Palette, fonts and icons are not official. The palette is taken from the public Cannoleria website; Bricolage Grotesque and the system UI stack are placeholders; the favicon and PWA icons are generated from the raster logo on white (public/icons/README.md). The official palette, fonts, SVG logo and square mark are still owed by the client.",
     "colorMeta": {
       "ink": {
         "role": "neutral",
@@ -66,7 +66,8 @@
           "#ffbf5e",
           "#ffdca3",
           "#fff3e0"
-        ]
+        ],
+        "source": "--brand-accent-hover (Tailwind accent-hover)"
       },
       "error-wash": {
         "role": "status",
@@ -117,11 +118,11 @@
       },
       {
         "opacity": "40-45%",
-        "purpose": "Placeholders, separator dots, strike-through on reversed rows"
+        "purpose": "Separator dots, strike-through on reversed rows"
       },
       {
         "opacity": "72-75%",
-        "purpose": "Secondary text (72% is the floor); date-picker icon"
+        "purpose": "Secondary text (72% is the floor); field placeholders on every surface; date-picker icon"
       },
       {
         "opacity": "100%",
@@ -149,15 +150,15 @@
     "typographyMeta": {
       "display": {
         "displayName": "Staff Display",
-        "purpose": "The stamp count on the staff card."
+        "purpose": "The stamp balance on the staff card, in the display face."
       },
       "headline": {
         "displayName": "Staff Headline",
-        "purpose": "Customer name on the staff stamp card."
+        "purpose": "Customer name on the staff stamp card, in the display face."
       },
       "title": {
         "displayName": "Staff Title",
-        "purpose": "Staff section headings and the primary button label."
+        "purpose": "Staff primary button label and the activity heading (system stack)."
       },
       "body": {
         "displayName": "Body",
@@ -178,7 +179,7 @@
       },
       "page-title": {
         "displayName": "Page Title",
-        "purpose": "Customer and owner page headings; balanced wrap."
+        "purpose": "Customer, owner, staff sign-in and password page headings; balanced wrap."
       },
       "card-name": {
         "displayName": "Card Name",
@@ -206,7 +207,7 @@
       },
       "confirm-title": {
         "displayName": "Confirm Title",
-        "purpose": "The question opening a confirmation panel; the title of an inline owner add or edit form."
+        "purpose": "The question opening a confirmation panel; the title of an inline owner add or edit form; the staff rewards title."
       },
       "label-small": {
         "displayName": "Label Small",
@@ -273,7 +274,7 @@
       {
         "name": "disclosure",
         "value": "200ms rotate 180deg",
-        "purpose": "Chevron on the 'Codul nu se scanează?' disclosure."
+        "purpose": "Chevron on the QR card disclosures ('Codul nu se scanează?', 'Codul a ajuns la altcineva?')."
       },
       {
         "name": "rail-hover",
@@ -347,6 +348,13 @@
       "bar": "6px tall, full radius, 8px gap; done = accent, next = 45% white, later = 15% white",
       "phone": "labels visually hidden; one line 'Pasul N din 5: {pas}' in 85% white above the bars",
       "action": "at most one: orange primary in draft, secondary-on-graphite once approved"
+    },
+    "icons": {
+      "favicon": "src/app/icon.png, 96x96, raster logo on white",
+      "pwa": "public/icons/icon-192.png, icon-512.png, icon-maskable-512.png (logo inside the 80% safe zone), apple-touch-icon.png (180)",
+      "manifest": "src/app/manifest.ts: theme_color and background_color #ffffff, display standalone, start_url /card",
+      "provisional": true,
+      "replace": "Square mark at 1024px or larger, same file names, no code change"
     }
   },
   "components": [
@@ -356,7 +364,7 @@
       "refersTo": "button-primary",
       "description": "Orange fill, ink label; the one live action on a staff screen.",
       "html": "<button class=\"ds-btn-primary\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg>Acordă ștampila</button>",
-      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--brand-accent, #ff9400); color: var(--brand-ink, #2d2d2d); font: 600 1.125rem/1.5 system-ui, 'Segoe UI', Roboto, Arial, sans-serif; cursor: pointer; transition: transform 150ms ease-out, background-color 150ms ease-out; } .ds-btn-primary:hover { background: #ffa21f; } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:focus-visible { outline: 2px solid var(--brand-ink, #2d2d2d); outline-offset: 2px; } .ds-btn-primary:disabled { background: rgb(45 45 45 / 0.1); color: rgb(45 45 45 / 0.5); cursor: not-allowed; transform: none; }"
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--brand-accent, #ff9400); color: var(--brand-ink, #2d2d2d); font: 600 1.125rem/1.5 system-ui, 'Segoe UI', Roboto, Arial, sans-serif; cursor: pointer; transition: transform 150ms ease-out, background-color 150ms ease-out; } .ds-btn-primary:hover { background: var(--brand-accent-hover, #ffa21f); } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:focus-visible { outline: 2px solid var(--brand-ink, #2d2d2d); outline-offset: 2px; } .ds-btn-primary:disabled { background: rgb(45 45 45 / 0.1); color: rgb(45 45 45 / 0.5); cursor: not-allowed; transform: none; }"
     },
     {
       "name": "Primary Button (customer)",
@@ -378,9 +386,9 @@
       "name": "Customer Field",
       "kind": "input",
       "refersTo": "input-customer",
-      "description": "Labelled field with helper text, 52px, 14px corners.",
+      "description": "Shared labelled field, 52px, 14px corners: customer phone form and the staff sign-in and password pages.",
       "html": "<label class=\"ds-field\">Număr de mobil<small>Îți trimitem un cod prin SMS.</small><input type=\"tel\" placeholder=\"0722 123 456\"></label>",
-      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; font: 500 1rem/1.5 system-ui, 'Segoe UI', Roboto, Arial, sans-serif; color: var(--brand-ink, #2d2d2d); } .ds-field small { font-size: 0.875rem; font-weight: 400; color: rgb(45 45 45 / 0.72); } .ds-field input { min-height: 52px; padding: 0 16px; border: 1px solid rgb(45 45 45 / 0.2); border-radius: 14px; background: var(--brand-surface, #fff); color: inherit; font-family: inherit; font-size: 1.0625rem; font-weight: 400; transition: border-color 150ms; } .ds-field input:hover { border-color: rgb(45 45 45 / 0.35); } .ds-field input::placeholder { color: rgb(45 45 45 / 0.4); } .ds-field input:focus-visible { outline: 2px solid var(--brand-ink, #2d2d2d); outline-offset: 2px; } .ds-field input[aria-invalid=true] { border-color: oklch(50.5% 0.213 27.518); }"
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; font: 500 1rem/1.5 system-ui, 'Segoe UI', Roboto, Arial, sans-serif; color: var(--brand-ink, #2d2d2d); } .ds-field small { font-size: 0.875rem; font-weight: 400; color: rgb(45 45 45 / 0.72); } .ds-field input { min-height: 52px; padding: 0 16px; border: 1px solid rgb(45 45 45 / 0.2); border-radius: 14px; background: var(--brand-surface, #fff); color: inherit; font-family: inherit; font-size: 1.0625rem; font-weight: 400; transition: border-color 150ms; } .ds-field input:hover { border-color: rgb(45 45 45 / 0.35); } .ds-field input::placeholder { color: rgb(45 45 45 / 0.72); } .ds-field input:focus-visible { outline: 2px solid var(--brand-ink, #2d2d2d); outline-offset: 2px; } .ds-field input[aria-invalid=true] { border-color: oklch(50.5% 0.213 27.518); }"
     },
     {
       "name": "Staff Navigation",
@@ -411,7 +419,7 @@
       "refersTo": "stamp",
       "description": "Signature: the customer as the shop's paper stamp card, held up with one soft shadow.",
       "html": "<section class=\"ds-stampcard\"><h2>Maria I.</h2><p class=\"ds-meta\">Tel. ••• 456</p><p class=\"ds-count\"><b>5</b> din 8 ștampile</p><ol class=\"ds-stamps\"><li class=\"on\"></li><li class=\"on\"></li><li class=\"on\"></li><li class=\"on\"></li><li class=\"on fresh\"></li><li></li><li></li><li></li></ol></section>",
-      "css": ".ds-stampcard { padding: 20px; border: 1px solid rgb(45 45 45 / 0.15); border-radius: 16px; background: var(--brand-surface, #fff); color: var(--brand-ink, #2d2d2d); box-shadow: 0 6px 20px -12px rgb(45 45 45 / 0.35); font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif; } .ds-stampcard h2 { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.25; } .ds-meta { margin: 4px 0 0; color: rgb(45 45 45 / 0.72); font-variant-numeric: tabular-nums; } .ds-count { margin: 20px 0 0; font-size: 1.125rem; color: rgb(45 45 45 / 0.72); } .ds-count b { font-size: 3rem; line-height: 1; font-weight: 700; color: var(--brand-ink, #2d2d2d); font-variant-numeric: tabular-nums; margin-right: 8px; } .ds-stamps { list-style: none; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 3.25rem)); gap: 10px; } .ds-stamps li { aspect-ratio: 1; border-radius: 9999px; border: 2px dashed rgb(45 45 45 / 0.25); } .ds-stamps li.on { border: 2px solid var(--brand-accent, #ff9400); background: var(--brand-accent, #ff9400); } .ds-stamps li.fresh { animation: ds-stamp-press 320ms cubic-bezier(0.16, 1, 0.3, 1) both; } @keyframes ds-stamp-press { from { transform: scale(1.45) rotate(-12deg); opacity: 0; } 60% { transform: scale(0.94) rotate(2deg); opacity: 1; } to { transform: none; } } @media (prefers-reduced-motion: reduce) { .ds-stamps li.fresh { animation: none; } }"
+      "css": ".ds-stampcard { padding: 20px; border: 1px solid rgb(45 45 45 / 0.15); border-radius: 16px; background: var(--brand-surface, #fff); color: var(--brand-ink, #2d2d2d); box-shadow: 0 6px 20px -12px rgb(45 45 45 / 0.35); font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif; } .ds-stampcard h2 { margin: 0; font: 600 1.5rem/1.25 var(--font-display, 'Bricolage Grotesque', system-ui, sans-serif); letter-spacing: -0.015em; } .ds-meta { margin: 4px 0 0; color: rgb(45 45 45 / 0.72); font-variant-numeric: tabular-nums; } .ds-count { margin: 20px 0 0; font-size: 1.125rem; color: rgb(45 45 45 / 0.72); } .ds-count b { font: 700 3rem/1 var(--font-display, 'Bricolage Grotesque', system-ui, sans-serif); letter-spacing: -0.03em; color: var(--brand-ink, #2d2d2d); font-variant-numeric: tabular-nums; margin-right: 8px; } .ds-stamps { list-style: none; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 3.25rem)); gap: 10px; } .ds-stamps li { aspect-ratio: 1; border-radius: 9999px; border: 2px dashed rgb(45 45 45 / 0.25); } .ds-stamps li.on { border: 2px solid var(--brand-accent, #ff9400); background: var(--brand-accent, #ff9400); } .ds-stamps li.fresh { animation: ds-stamp-press 320ms cubic-bezier(0.16, 1, 0.3, 1) both; } @keyframes ds-stamp-press { from { transform: scale(1.45) rotate(-12deg); opacity: 0; } 60% { transform: scale(0.94) rotate(2deg); opacity: 1; } to { transform: none; } } @media (prefers-reduced-motion: reduce) { .ds-stamps li.fresh { animation: none; } }"
     },
     {
       "name": "Reward Ticket",
@@ -449,7 +457,7 @@
       "refersTo": "lifecycle-card",
       "description": "Signature (owner): the program's five steps on the graphite held card, done steps filling orange, one next action.",
       "html": "<section class=\"ds-life\"><div class=\"ds-life-top\"><b>Amici di Cannoleria</b><span class=\"ds-status\">Ciornă</span></div><ol class=\"ds-steps\"><li class=\"done\"><i></i>Program creat</li><li class=\"done\"><i></i>Reguli</li><li class=\"next\"><i></i>Recompense</li><li><i></i>Aprobare</li><li><i></i>Activ</li></ol><div class=\"ds-life-foot\"><p>Mai lipsește cel puțin o recompensă activă.</p><button class=\"ds-life-cta\">Adaugă o recompensă</button></div></section>",
-      "css": ".ds-life { display: flex; flex-direction: column; gap: 24px; padding: 32px; border-radius: 28px; background: var(--brand-ink, #2d2d2d); color: var(--brand-surface, #fff); font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif; box-shadow: 0 24px 44px -24px rgb(45 45 45 / 0.7), 0 2px 6px rgb(45 45 45 / 0.18); } .ds-life-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; } .ds-life-top b { font: 700 1.75rem/1.25 var(--font-display, 'Bricolage Grotesque', system-ui, sans-serif); letter-spacing: -0.02em; } .ds-status { border-radius: 9999px; padding: 4px 12px; font-size: 0.875rem; font-weight: 600; background: rgb(255 255 255 / 0.1); color: rgb(255 255 255 / 0.85); } .ds-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; font-size: 0.875rem; line-height: 1.25; color: rgb(255 255 255 / 0.72); } .ds-steps li { display: flex; flex-direction: column; gap: 8px; } .ds-steps i { height: 6px; border-radius: 9999px; background: rgb(255 255 255 / 0.15); } .ds-steps .next i { background: rgb(255 255 255 / 0.45); } .ds-steps .done { color: #fff; } .ds-steps .done i { background: var(--brand-accent, #ff9400); } .ds-life-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-top: 20px; border-top: 1px solid rgb(255 255 255 / 0.12); } .ds-life-foot p { margin: 0; color: rgb(255 255 255 / 0.85); line-height: 1.625; } .ds-life-cta { min-height: 48px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--brand-accent, #ff9400); color: var(--brand-ink, #2d2d2d); font: 600 1rem/1.5 system-ui, 'Segoe UI', Roboto, Arial, sans-serif; cursor: pointer; transition: transform 150ms ease-out, background-color 150ms ease-out; } .ds-life-cta:hover { background: #ffa21f; } .ds-life-cta:active { transform: scale(0.98); }"
+      "css": ".ds-life { display: flex; flex-direction: column; gap: 24px; padding: 32px; border-radius: 28px; background: var(--brand-ink, #2d2d2d); color: var(--brand-surface, #fff); font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif; box-shadow: 0 24px 44px -24px rgb(45 45 45 / 0.7), 0 2px 6px rgb(45 45 45 / 0.18); } .ds-life-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; } .ds-life-top b { font: 700 1.75rem/1.25 var(--font-display, 'Bricolage Grotesque', system-ui, sans-serif); letter-spacing: -0.02em; } .ds-status { border-radius: 9999px; padding: 4px 12px; font-size: 0.875rem; font-weight: 600; background: rgb(255 255 255 / 0.1); color: rgb(255 255 255 / 0.85); } .ds-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; font-size: 0.875rem; line-height: 1.25; color: rgb(255 255 255 / 0.72); } .ds-steps li { display: flex; flex-direction: column; gap: 8px; } .ds-steps i { height: 6px; border-radius: 9999px; background: rgb(255 255 255 / 0.15); } .ds-steps .next i { background: rgb(255 255 255 / 0.45); } .ds-steps .done { color: #fff; } .ds-steps .done i { background: var(--brand-accent, #ff9400); } .ds-life-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-top: 20px; border-top: 1px solid rgb(255 255 255 / 0.12); } .ds-life-foot p { margin: 0; color: rgb(255 255 255 / 0.85); line-height: 1.625; } .ds-life-cta { min-height: 48px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--brand-accent, #ff9400); color: var(--brand-ink, #2d2d2d); font: 600 1rem/1.5 system-ui, 'Segoe UI', Roboto, Arial, sans-serif; cursor: pointer; transition: transform 150ms ease-out, background-color 150ms ease-out; } .ds-life-cta:hover { background: var(--brand-accent-hover, #ffa21f); } .ds-life-cta:active { transform: scale(0.98); }"
     },
     {
       "name": "Figure Cell",
@@ -470,10 +478,10 @@
   ],
   "narrative": {
     "northStar": "The Counter Stamp Card",
-    "overview": "The interface is the shop's loyalty card, rebuilt for a phone held in one hand. On the staff side it is the paper stamp card handed across the counter. On the customer side it is a small stack of Cannoleria cards in the customer's pocket, the way a wallet app holds passes: the graphite stamp card in front, the QR card and the rewards card tucked below as strips. A white page with ink type and translucent ink tints carries everything. Orange is the shop's one voice, and it marks what is live: the main staff action, a filled stamp, a reward you can take now, the current navigation item.\n\nThe owner dashboard is the same card, seen from the back office. Its home is the program's own lifecycle on the graphite card (Ciornă, Reguli, Recompense, Aprobare, Activ), with the steps filling orange as the owner completes them and one action for the next step. Below it sit quiet figure cells that say what they count, white panels, and ink-only charts. Every change to live rules passes through an explicit confirmation panel.\n\nDensity is low and touch targets are large: one narrow column (36rem for staff, 28rem for customers), primary buttons 56 to 80px tall, the staff stamp action pinned at the bottom in thumb reach. The owner dashboard is the one denser surface: a 256px rail and a 64rem main column with two-column panel grids on wide screens, 48px primary and 44px secondary controls. The UI is in Romanian throughout, sentence case, and copy states outcomes plainly. Depth is flat except for the card in front: one lifted card per screen.\n\nAll brand values are provisional. Swapping the three brand custom properties (ink, surface, accent) re-skins every surface; swapping `--font-display` re-sets every display heading.",
+    "overview": "The interface is the shop's loyalty card, rebuilt for a phone held in one hand. On the staff side it is the paper stamp card handed across the counter. On the customer side it is a small stack of Cannoleria cards in the customer's pocket, the way a wallet app holds passes: the graphite stamp card in front, the QR card and the rewards card tucked below as strips. A white page with ink type and translucent ink tints carries everything. Orange is the shop's one voice, and it marks what is live: the main staff action, a filled stamp, a reward you can take now, the current navigation item.\n\nThe owner dashboard is the same card, seen from the back office. Its home is the program's own lifecycle on the graphite card (Ciornă, Reguli, Recompense, Aprobare, Activ), with the steps filling orange as the owner completes them and one action for the next step. Below it sit quiet figure cells that say what they count, white panels, and ink-only charts. Every change to live rules passes through an explicit confirmation panel.\n\nDensity is low and touch targets are large: one narrow column (36rem for staff, 28rem for customers), primary buttons 56 to 80px tall, the staff stamp action pinned at the bottom in thumb reach. The owner dashboard is the one denser surface: a 256px rail and a 64rem main column with two-column panel grids on wide screens, 48px primary and 44px secondary controls. The UI is in Romanian throughout, sentence case, and copy states outcomes plainly. Depth is flat except for the card in front: one lifted card per screen.\n\nAll brand values are provisional. Swapping the four brand custom properties (ink, surface, accent, accent-hover) re-skins every surface; swapping `--font-display` re-sets every display heading.",
     "keyCharacteristics": [
       "White page, ink `#2d2d2d` text, every grey made from a translucent ink tint, orange `#ff9400` as fill only.",
-      "Bricolage Grotesque with optical sizing for customer greetings, counts and card titles; system UI for everything else. Tabular figures for counts, times and identifiers.",
+      "Bricolage Grotesque with optical sizing for greetings, counts, names and card titles on every surface; system UI for everything else. Tabular figures for counts, times and identifiers.",
       "Corners step by role: 12px staff controls, 14px customer controls, 16px panels and grouped lists, 24px stack strips, 28px the card in front. Full circles for stamps and pills.",
       "Signature objects: the stamp grid with dashed empty circles, perforated reward tickets with notched stubs, the customer card stack, and the owner's program lifecycle card.",
       "Owner numbers never stand alone: every figure names its period and carries a one-line definition; an undecided rule reads \"Neconfigurat\".",
@@ -498,7 +506,7 @@
       },
       {
         "name": "The Status Is Only for Trouble Rule",
-        "body": "Red appears only for errors and for the owner danger button on actions that stop or undo something live: pausing the program, sending it back to draft, deactivating a reward or an employee account. Success and info use the orange wash; drafts, disabled states and neutral notices use the ink wash.",
+        "body": "Red appears only for errors and for the owner danger button on actions that stop or undo something live: pausing the program, sending it back to draft, deactivating a reward or an employee account, blocking a customer. Success and info use the orange wash; drafts, disabled states and neutral notices use the ink wash.",
         "section": "colors"
       },
       {
@@ -533,7 +541,7 @@
       },
       {
         "name": "The Confirm Before Live Rule",
-        "body": "Approving, pausing, resuming, returning to draft and deactivating each open a confirmation panel first; nothing that changes what staff or customers see happens on one click.",
+        "body": "Approving, pausing, resuming, returning to draft, deactivating, blocking or unblocking a customer and replacing a QR code each open a confirmation first; nothing that changes what staff or customers see happens on one click.",
         "section": "components"
       }
     ],
@@ -550,14 +558,14 @@
       "Do keep reduced-motion users on instant state changes; the stamp press and the card raise are the only choreographed motion.",
       "Do give every owner figure a period in its label and a one-line definition below it.",
       "Do show \"Neconfigurat\" for any rule the owner has not decided.",
-      "Do put every owner status change and deactivation behind a confirmation panel: secondary \"Renunță\" first, then the primary or danger commit.",
+      "Do put every owner status change, deactivation, customer block or unblock and QR change behind a confirmation panel: secondary \"Renunță\" first, then the primary or danger commit.",
       "Do draw charts in ink only, with the maximum labelled, the peak named only when unique, an honest empty block, and a visually hidden data table.",
-      "Do treat the palette, fonts and raster logo as provisional, and change them only through the brand custom properties and the display font token."
+      "Do treat the palette, fonts, raster logo, favicon and PWA icons as provisional, and change them only through the brand custom properties, the display font token and the icon files."
     ],
     "donts": [
       "Don't set orange text on white; it fails contrast.",
-      "Don't add new brand colours, greys, fonts or logos; the official palette, fonts and SVG logo are still to come from the client.",
-      "Don't use red for anything but errors and the owner danger button (pause, back to draft, deactivation), or add green or amber states; success is the orange wash.",
+      "Don't add new brand colours, greys, fonts, logos or icon artwork; the official palette, fonts, SVG logo and square mark are still to come from the client.",
+      "Don't use red for anything but errors and the owner danger button (pause, back to draft, deactivation, blocking a customer), or add green or amber states; success is the orange wash.",
       "Don't colour chart bars orange or highlight a bar; orange stays for the live state.",
       "Don't lift more than one card per screen, or add shadows outside the four in the vocabulary; figure cells, panels and confirmation panels stay flat.",
       "Don't add uppercase kickers or eyebrow labels above headings.",

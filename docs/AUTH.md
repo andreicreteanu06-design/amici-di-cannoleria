@@ -15,7 +15,7 @@ Employees sign in individually with email and password (Supabase Auth). Customer
 - Staff opening `/admin` are redirected to `/staff`. Signed-in users with no active employee row are redirected to `/login`.
 - `/login` uses one error message for bad input and bad credentials, so it does not reveal which emails have accounts. A valid account that is not an active employee is signed out again.
 - Future Server Actions must call `requireEmployee()` themselves: Proxy matchers and page guards do not protect them. The ledger functions check the caller again in the database.
-- The secret key (`lib/supabase/admin.ts`) is never used for employee operations. The ledger functions need an employee session, so a request made with the secret key is refused (`not_authorized`).
+- The app has no secret-key client (the unused `lib/supabase/admin.ts` was removed in Phase 8B.2). The ledger functions need an employee session, so a request made with the secret key is refused (`not_authorized`).
 
 Pages that read the session render behind `<Suspense>` (required by Cache Components): the prerendered shell contains only "Se încarcă…", and protected content is generated per request after the check.
 

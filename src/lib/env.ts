@@ -13,10 +13,6 @@ const publicSchema = z.object({
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
 });
 
-const serverSchema = z.object({
-  SUPABASE_SECRET_KEY: z.string().min(1),
-});
-
 export type PublicEnv = z.infer<typeof publicSchema>;
 
 function fail(error: z.ZodError): never {
@@ -31,14 +27,6 @@ export function getPublicEnv(): PublicEnv {
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
   });
   return parsed.success ? parsed.data : fail(parsed.error);
-}
-
-/** Server only. Imported solely from server-only modules (see lib/supabase/admin.ts). */
-export function getServerEnv(): PublicEnv & z.infer<typeof serverSchema> {
-  const parsed = serverSchema.safeParse({
-    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
-  });
-  return { ...getPublicEnv(), ...(parsed.success ? parsed.data : fail(parsed.error)) };
 }
 
 /** True when the public Supabase variables are present and valid. Never returns values. */

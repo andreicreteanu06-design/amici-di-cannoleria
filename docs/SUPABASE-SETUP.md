@@ -38,7 +38,7 @@ Sources: Supabase docs (rate limits, CAPTCHA, phone login, auth hooks, CLI), Ver
 | `SUPABASE_DB_URL` | integration test `hosted-schema` only | amici-dev connection string | not set | not set | **yes** |
 | `SUPABASE_INTEGRATION`, `SUPABASE_TEST_PHONE`, `SUPABASE_TEST_OTP`, `SUPABASE_TEST_PHONE_2`, `SUPABASE_TEST_OTP_2` | integration tests only | see section 10 | not set | not set | no |
 
-- The app never uses the secret key: `src/lib/supabase/admin.ts` exists but nothing imports it, and every operation runs with the signed-in user's session through the database functions. So production does not get the secret key at all.
+- The app never uses the secret key: there is no secret-key client in `src/` (the unused `lib/supabase/admin.ts` was removed in Phase 8B.2), and every operation runs with the signed-in user's session through the database functions. So production does not get the secret key at all.
 - `.env.local` is never committed (`.gitignore` covers `.env*`); `.env.example` has placeholders only.
 - There is no local Supabase stack: local development talks to amici-dev; the local database tests use plain PostgreSQL with `tests/db/supabase-stub.sql`.
 - The app checks the two public variables with Zod when a Supabase client is first needed (`src/lib/env.ts`), so a missing value fails with its name, not silently.
@@ -54,7 +54,7 @@ Apply each file exactly once, in this order (100 → 1000). No extension is need
 | `20261127000300_rls_and_grants.sql` | RLS, revokes, the only grants |
 | `20261127000400_customer_access.sql` | customer link to Auth, `register_customer`, own-row policies |
 | `20261127000500_signup_hook.sql` | `private.hook_before_user_created` |
-| `20261127000600_security_hardening.sql` | `get_my_card`, QR token column privilege, consent versions, phone-only hook |
+| `20261127000600_security_hardening.sql` | `get_my_card`, QR token column privilege, consent versions, phone-only hook; drops the customer read policies on cards, ledger and redemptions and the staff email allowlist from 500 |
 | `20261127000700_employee_link_guard.sql` | guard on linking an Auth account to an employee |
 | `20261128000800_staff_dashboard.sql` | staff preview, phone lookup, recent operations |
 | `20261128000900_owner_dashboard.sql` | owner `admin_*` functions |

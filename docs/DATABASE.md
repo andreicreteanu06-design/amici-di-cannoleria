@@ -9,11 +9,11 @@ PostgreSQL (Supabase). Schema in `supabase/migrations/`, applied in filename ord
 | `20261127000300_rls_and_grants.sql` | Privileges and Row Level Security |
 | `20261127000400_customer_access.sql` | `customers.auth_user_id`, customer read policies, `register_customer`, `set_marketing_consent` (see CUSTOMER.md) |
 | `20261127000500_signup_hook.sql` | `private.hook_before_user_created` Auth hook (see CUSTOMER.md) |
-| `20261127000600_security_hardening.sql` | Phase 4.1: `get_my_card`, `rotate_card_qr_token`, `qr_token` closed to API roles, consent versions in the database, phone-only sign-up hook (see CUSTOMER.md) |
+| `20261127000600_security_hardening.sql` | Phase 4.1: `get_my_card`, `rotate_card_qr_token`, `qr_token` closed to API roles, consent versions in the database, phone-only sign-up hook; drops the customer read policies on cards, ledger and redemptions (`get_my_card` replaces them) and the `staff_signup_allowlist` table from 500 (see CUSTOMER.md) |
 | `20261127000700_employee_link_guard.sql` | Phase 4.2: refuses linking an employee to an Auth user without email or to a customer |
 | `20261128000800_staff_dashboard.sql` | Phase 5: `staff_card_preview`, `staff_find_customer`, `award_stamp_by_phone`, `staff_recent_operations` (see STAFF.md) |
-| `20261208001000_pre_pilot.sql` | Phase 8A: `rotate_card_qr_token` gets a one-minute repeat guard and records who rotated; `admin_set_customer_status` (owner block/unblock, reason required to block, audited), `admin_customer_events`, `my_customer_status` |
 | `20261128000900_owner_dashboard.sql` | Phase 6: the owner's write path (`admin_save_program`, `admin_set_program_status`, rewards, employees) and reads (customers, overview, analytics), see ADMIN.md |
+| `20261208001000_pre_pilot.sql` | Phase 8A: `rotate_card_qr_token` gets a one-minute repeat guard and records who rotated; `admin_set_customer_status` (owner block/unblock, reason required to block, audited), `admin_customer_events`, `my_customer_status` |
 
 `supabase/seed.sql` is for local development only (fictional customers and a draft program).
 

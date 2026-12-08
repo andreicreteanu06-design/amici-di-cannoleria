@@ -51,7 +51,7 @@ code step ── verifyOtp(phone, code, 'sms') ──► Supabase session cookie
 - `register_customer` refuses any Auth user that has an `employees` row, so one account is never both.
 - Customer pages use `requireCustomer()` (`src/lib/customer.ts`): no session → `/card/intrare`; session without an active customer → `/inscriere`. `src/proxy.ts` also redirects `/card`, `/card/profil`, `/inscriere/gata` to `/card/intrare` without a session (optimistic only).
 - A customer opening `/staff` or `/admin` has no employee row → redirected to `/login`.
-- `src/lib/supabase/admin.ts` (secret key) is not used anywhere in the customer flow.
+- The secret key is not used anywhere in the app (no secret-key client exists since Phase 8B.2).
 
 ## Database changes (migrations 400, 500 and 600)
 
