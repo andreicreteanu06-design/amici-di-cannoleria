@@ -1,0 +1,60 @@
+# Local-only checks: no Supabase project, no secrets. The same commands pass on a developer machine.
+# Hosted Supabase tests live in hosted-integration.yml (manual, needs the amici-dev environment).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A newer push to the same branch or PR cancels the run in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Typecheck, lint, tests, build, browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26 # Vercel's default for new projects; the version tested locally
+          cache: npm
+
+      - run: npm ci
+
+      # Whitespace errors anywhere in the committed tree (compared with the empty tree).
+      - name: git diff --check
+        run: git diff --check "$(git hash-object -t tree /dev/null)" HEAD
+
+      - run: npm run typecheck
+      - run: npm run lint
+
+      # Unit, mocked-Supabase and local PostgreSQL 17 tests; the hosted suites skip themselves.
+      - run: npm test
+
+      - run: npm run build
+
+      # Browser tests run against the build above (playwright.config.ts starts `next start`).
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+
+      - name: Keep the Playwright failure context
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-test-results
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore

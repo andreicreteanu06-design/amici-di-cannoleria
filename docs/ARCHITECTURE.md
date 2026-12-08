@@ -110,6 +110,7 @@ Supabase (EU region): Postgres + Auth        (not yet created: the client's acco
 | 8B.2 | Documentation and cleanup | done |
 | 8B.3 | Hosted integration tests prepared for 8A, password recovery and migrations 100–1000 | done (not run on a real project) |
 | 8B.4 | CSP stage 1 and browser tests of the public pages (Playwright) | done |
+| 8B.5 | GitHub CI (local checks on every PR, hosted tests on demand), Dependabot, coverage script ([GITHUB.md](GITHUB.md)) | done (not run on GitHub: no remote yet) |
 | 8C | Real Supabase: project, migrations, Auth, SMS, hosted tests; CSP nonce (stage 2) | waiting for the client's account |
 | later | Wallet passes, notifications, AI modules | not started |
 

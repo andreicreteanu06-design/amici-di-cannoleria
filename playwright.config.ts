@@ -9,6 +9,8 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "tests/e2e",
   workers: 1,
+  // CI fails on a leftover test.only instead of silently running one test; no retries (a flaky test must be fixed).
+  forbidOnly: !!process.env.CI,
   reporter: "list",
   use: { baseURL: "http://localhost:3100", trace: "off" },
   webServer: {

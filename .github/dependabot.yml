@@ -1,0 +1,31 @@
+# Dependabot opens pull requests only; nothing merges without review and a green CI.
+# Security updates (repository setting) are separate and ignore the cooldown below.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/Bucharest
+    # A release must be a week old before it is proposed (time for a bad or hijacked version to be pulled).
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      # Minor and patch updates together, one PR per week; each major version gets its own PR.
+      minor-and-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+      timezone: Europe/Bucharest
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(ci)"

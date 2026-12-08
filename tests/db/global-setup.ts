@@ -24,6 +24,8 @@ export default async function setup(project: TestProject) {
     password: "postgres",
     port: PORT,
     persistent: false,
+    // npm 11 skips dependency install scripts, so the Linux binaries' symlinks (CI) are recreated at start.
+    autoRehydrateSymlinks: true,
     onLog: () => {},
   });
   await pg.initialise();

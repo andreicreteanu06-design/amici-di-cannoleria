@@ -185,6 +185,7 @@ Nothing turns an Auth account into staff automatically: an employee row is requi
 
 - [ ] amici-dev configured through section 9 (CAPTCHA off), migrations applied once.
 - [ ] `.env.local` filled from section 2 with amici-dev values.
+- [ ] On GitHub, the same suites run from the manual workflow `Hosted Supabase tests` with the `amici-dev` environment secrets ([GITHUB.md](GITHUB.md#3-hosted-test-secrets-amici-dev-environment)).
 - [ ] `npm run test:integration`. Without the variables it **fails** and names what is missing (it never passes empty). In `npm test` the same suites show as skipped with the reason in their names.
 - [ ] Expect 42 hosted tests: customer 10, staff/owner sign-in 9, owner and staff 13, database 7, password recovery 3. Every one needs the project; none is mocked.
 - [ ] Never against amici-prod. Record the result and date in `docs/CUSTOMER.md` ("Known limitations"); until then the status line at the top stands.

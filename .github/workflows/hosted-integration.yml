@@ -1,0 +1,57 @@
+# Real Supabase tests against the DEVELOPMENT project only (never production: they leave test rows and
+# the ledger is append-only). Manual runs only; values come from the "amici-dev" environment's secrets.
+# Without them the run ends with a notice and runs no test. See docs/SUPABASE-SETUP.md sections 2 and 10.
+name: Hosted Supabase tests
+
+on:
+  workflow_dispatch:
+
+# One run at a time, never cancelled midway (a cancelled run can leave half-created fixtures).
+concurrency:
+  group: hosted-integration
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  hosted:
+    name: Hosted Supabase suites (amici-dev)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: amici-dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+
+      # The secrets exist only in this step. It prints the names of missing variables, never a value.
+      - name: Hosted suites, if amici-dev is configured
+        env:
+          SUPABASE_INTEGRATION: "1"
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_TEST_PHONE: ${{ secrets.SUPABASE_TEST_PHONE }}
+          SUPABASE_TEST_OTP: ${{ secrets.SUPABASE_TEST_OTP }}
+          SUPABASE_TEST_PHONE_2: ${{ secrets.SUPABASE_TEST_PHONE_2 }}
+          SUPABASE_TEST_OTP_2: ${{ secrets.SUPABASE_TEST_OTP_2 }}
+        run: |
+          missing=""
+          for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY SUPABASE_DB_URL \
+                      SUPABASE_TEST_PHONE SUPABASE_TEST_OTP SUPABASE_TEST_PHONE_2 SUPABASE_TEST_OTP_2; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice title=Hosted tests not run::Missing in the amici-dev environment:$missing"
+            exit 0
+          fi
+          npm run test:integration
