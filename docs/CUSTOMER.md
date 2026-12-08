@@ -16,18 +16,21 @@ Customers join with their name and mobile number, prove the number is theirs wit
 ## Flow
 
 ```
-/inscriere ──form──► phoneStep(send) ── Zod + normalizePhone ──► signInWithOtp(phone, shouldCreateUser)
-                                                                       │ SMS (provider configured in Supabase)
+BROWSER (publishable key, lib/phone-otp.ts)                         SERVER (finishPhoneSignIn)
+/inscriere ──form── Zod + normalizePhone ──► signInWithOtp(phone, shouldCreateUser, captchaToken)
+                                                   │ SMS (provider configured in Supabase)
            ◄── "Dacă numărul este corect, vei primi..." (same text for every number)
-code step ──► phoneStep(verify) ── verifyOtp(phone, code, 'sms') ──► Supabase session cookie
-                                  └─► rpc register_customer(name, email, terms=true, versions from server, marketing)
+code step ── verifyOtp(phone, code, 'sms') ──► Supabase session cookie
+                                  └─► finishPhoneSignIn: session required, Zod again,
+                                      rpc register_customer(name, email, terms=true, versions from server, marketing)
                                        ├─ phone taken from auth.users (phone_confirmed_at must be set)
                                        ├─ creates or links the customer, creates the active card
                                        └─ records consents ──► redirect /inscriere/gata
 /card/intrare ──► same two steps without the profile fields ──► /card, or /inscriere if there is no card yet
 ```
 
-- The form is validated on every step (`src/lib/registration.ts`); only the listed fields are read. Consent text versions are decided by the database (`private.consent_text_versions`): `register_customer` and `set_marketing_consent` refuse any other version (`consent_version_mismatch`), including from callers that skip the app. The app sends `CONSENT_VERSIONS`, which a test keeps equal to the database values.
+- Why the browser sends the code: Supabase then sees each visitor's own IP, so its per-IP limits and CAPTCHA work per customer, with no forwarded header and no secret key (trade-offs: [SUPABASE-SETUP.md](SUPABASE-SETUP.md#6-sms-and-otp)).
+- The form is validated in the browser before any code is sent and again on the server before registering (`src/lib/registration.ts`); only the listed fields are read. Consent text versions are decided by the database (`private.consent_text_versions`): `register_customer` and `set_marketing_consent` refuse any other version (`consent_version_mismatch`), including from callers that skip the app. The app sends `CONSENT_VERSIONS`, which a test keeps equal to the database values.
 - **No account enumeration before verification.** Sending a code gives the same answer for every number (sign-in also uses `shouldCreateUser: true`). Only after a correct code does the user learn whether a card exists, and by then they have proved they own the number.
 - **Email already used by another customer.** Registration succeeds without the email (`email_saved: false`, the success page says the email was not saved). It never says the address belongs to someone, so a verified phone cannot be used to test emails. The once-per-phone signal (saved or not) remains, because emails are unique.
 - **Duplicates.** `phone_e164` is unique and `customers.auth_user_id` is unique. Registering again with the same phone returns the existing customer and card (`created: false`); an existing customer row with that phone and no account (e.g. created by staff) is linked instead of duplicated. Concurrent calls are serialized with an advisory lock.
@@ -161,12 +164,12 @@ The publishable key is public, so anyone can call Supabase Auth `/otp` and `/ver
 | Minimum interval between two SMS to the same number | Supabase (`GOTRUE_SMS_MAX_FREQUENCY`) | configure (e.g. 60 s) |
 | Short OTP expiry, 6 digits | Supabase phone provider | configure (e.g. 300 s) |
 | Wrong-code attempts | Bounded by OTP expiry + verify rate limit | Supabase does not document a per-code attempt lock; _not verified_ |
-| CAPTCHA | Supabase Bot and Abuse Protection (hCaptcha / Cloudflare Turnstile), secret stored in Supabase. In the Auth source it is checked on `/otp`, `/signup`, `/recover`, `/resend`, `/magiclink` and `/token` for **password sign-in**, not on `/verify`; requests with admin credentials skip it | **integration point ready** in `phoneStep` (`cf-turnstile-response` / `h-captcha-response` → `captchaToken`). Still needed: the widget in the phone form **and** in the staff login form, plus the token in `signInWithPassword`. Do not switch it on before that: it would block customer codes and staff login. Checklist: [SUPABASE-SETUP.md](SUPABASE-SETUP.md#5-configure-captcha-only-after-the-widgets-exist). |
+| CAPTCHA | Supabase Bot and Abuse Protection (hCaptcha / Cloudflare Turnstile), secret stored in Supabase. In the Auth source it is checked on `/otp`, `/signup`, `/recover`, `/resend`, `/magiclink` and `/token` for **password sign-in**, not on `/verify`; requests with admin credentials skip it | **integration point ready** in the browser (`phone-flow.tsx` reads `cf-turnstile-response` / `h-captcha-response` and `sendCode` passes it as `captchaToken`). Still needed: the widget in the phone form **and** in the staff login form, plus the token in `signInWithPassword`. Do not switch it on before that: it would block customer codes and staff login. Checklist: [SUPABASE-SETUP.md](SUPABASE-SETUP.md#8-captcha-only-after-the-widgets-exist). |
 | Destination countries | SMS provider geo permissions (e.g. Twilio Verify Fraud Guard / geo permissions) | **strongly recommended**: the app accepts any country in international form, and SMS pumping targets expensive destinations. Allowed countries _[DE DECIS]_. |
 | Spending cap and alerts | SMS provider account | configure |
 | Monitoring | Supabase Auth logs (Logs → Auth: `/otp` volume, 429s, failed verifies), SMS provider delivery and spend dashboards | review weekly at first; alert thresholds _[DE DECIS]_ |
 
-**Server IP caveat.** `phoneStep` runs on the server, so Supabase sees Vercel's IP for every customer: per-IP limits (sign-ups/sign-ins, `/verify`: 30 per 5 min by default) become shared by all customers, and one abuser can exhaust them for everyone. Supabase documents IP forwarding with an `Sb-Forwarded-For` header, accepted **only with a secret key** and only after "IP Address Forwarding" is enabled. On Vercel, `x-real-ip` / `x-vercel-forwarded-for` carry the visitor IP set by Vercel; a client-supplied `X-Forwarded-For` must never be trusted. Recommended architecture and the CAPTCHA catch with secret keys: [SUPABASE-SETUP.md](SUPABASE-SETUP.md#ip-caveat-current-architecture). Not implemented: it needs an owner decision.
+**Client IP (resolved in Phase 7).** Codes used to be sent from the server, so Supabase saw one IP for all customers. Since Phase 7 the browser sends and verifies them, so the per-IP limits apply per visitor; no `X-Forwarded-For` or `Sb-Forwarded-For` header is used or trusted. Details: [SUPABASE-SETUP.md](SUPABASE-SETUP.md#6-sms-and-otp).
 
 ### Logging
 
@@ -175,31 +178,24 @@ The publishable key is public, so anyone can call Supabase Auth `/otp` and `/ver
 
 ## Environment variables
 
-No new variables for the app. For the real integration tests only (`.env.local`); `SUPABASE_SECRET_KEY` (already in `.env.example`) additionally enables the Admin API test:
-
-| Variable | Meaning |
-| --- | --- |
-| `SUPABASE_INTEGRATION=1` | Opt in to tests against the development project |
-| `SUPABASE_TEST_PHONE`, `SUPABASE_TEST_OTP` | A Supabase test phone number (E.164) and its fixed code |
-| `SUPABASE_TEST_PHONE_2`, `SUPABASE_TEST_OTP_2` | Optional second test number for the isolation test |
+No new variables for the app. The real integration tests need the variables listed in [SUPABASE-SETUP.md](SUPABASE-SETUP.md#2-environment-variables) (two test phone numbers among them).
 
 ## Tests
 
 | File | Kind | What |
 | --- | --- | --- |
 | `tests/unit/registration.test.ts` | Pure unit | phone normalization, form validation and Romanian messages, card progress / draft / paused display |
-| `tests/unit/customer.mocked.test.ts` | **Mocked** Supabase | OTP send/verify decisions, no enumeration, CAPTCHA token pass-through, consent versions, email-not-saved notice, ignored browser fields, guards, proxy |
+| `tests/unit/customer.mocked.test.ts` | **Mocked** Supabase | browser OTP steps (no enumeration, CAPTCHA token pass-through, rate-limit and provider messages, code format), server finish (session required, Zod again, consent versions, ignored browser fields, email-not-saved notice), guards, proxy |
 | `tests/db/customers.test.ts` | **Database** (PostgreSQL 17 + stub) | verified-phone registration, duplicates, concurrency, consent separation, isolation between customers, forbidden writes and ledger calls, QR token format and guessing |
 | `tests/db/signup-hook.test.ts` | **Database** | Before User Created hook decisions for every provider shape, privileges |
 | `tests/db/migrations.test.ts` | **Database** | Migration order, no PUBLIC/anon execute, search_path and owner on every function, exact policy list, table and column grants, employee provisioning guard |
 | `tests/db/hardening.test.ts` | **Database** | Phase 4.1/4.2 regressions (rotation under concurrency and with history included): `get_my_card` without internal fields, no token listing, rotation, server-decided consent versions, immutable consent, no email probing |
-| `tests/integration/customer-otp.test.ts` | **Real integration** | phone OTP, registration, `get_my_card`, token column closed, hook (email + anonymous rejected, Admin API allowed), consent versions on a real Supabase project; skipped until configured |
+| `tests/integration/customer-otp.test.ts` | **Real integration** | phone OTP, registration, `get_my_card`, token column closed, hook (email + anonymous rejected, Admin API allowed), consent versions, two customers isolated, on a real Supabase project; listed as skipped in `npm test`, fails in `npm run test:integration` until configured |
 
 ## Known limitations
 
 - Real phone OTP, the SMS provider, the hook, CAPTCHA and the rate limits have not been tested on a real Supabase project.
-- CAPTCHA: only the server side is ready; the widget and the provider choice are pending.
-- Per-IP Supabase limits see the server's IP (see "SMS abuse protection").
+- CAPTCHA: the token is passed from the browser to Supabase; the widget and the provider choice are pending.
 - No profile editing, data export or account deletion yet: requests are handled manually (checklist in [GDPR.md](GDPR.md)).
 - Legal texts are placeholders; consent versions are `draft-2026-11`.
 - QR rotation has no screen yet.

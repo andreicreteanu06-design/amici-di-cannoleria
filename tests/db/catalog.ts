@@ -1,0 +1,124 @@
+/**
+ * Catalog checks shared by the local database tests (tests/db) and the hosted Supabase check
+ * (tests/integration/hosted-schema.test.ts), so both assert the same security shape.
+ * A new function, grant or policy must be added here on purpose.
+ */
+type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+
+/** Everything a signed-in user may execute: the ledger, customer, staff and owner APIs and the RLS helpers. */
+export const AUTHENTICATED_API = [
+  "private.current_customer_id",
+  "private.is_admin",
+  "private.is_employee",
+  "public.admin_analytics",
+  "public.admin_customer_detail",
+  "public.admin_get_program",
+  "public.admin_list_customers",
+  "public.admin_list_employees",
+  "public.admin_list_redemptions",
+  "public.admin_list_rewards",
+  "public.admin_overview",
+  "public.admin_provision_employee",
+  "public.admin_save_program",
+  "public.admin_save_reward",
+  "public.admin_set_employee_status",
+  "public.admin_set_program_status",
+  "public.admin_set_reward_active",
+  "public.award_stamp",
+  "public.award_stamp_by_phone",
+  "public.calculate_stamp_balance",
+  "public.get_my_card",
+  "public.redeem_reward",
+  "public.register_customer",
+  "public.reverse_stamp_transaction",
+  "public.rotate_card_qr_token",
+  "public.set_marketing_consent",
+  "public.staff_card_preview",
+  "public.staff_find_customer",
+  "public.staff_recent_operations",
+];
+
+/** SELECT-only policies for `authenticated`, nothing else. */
+export const POLICIES = [
+  "audit_logs.audit_logs_read",
+  "consents.consents_read",
+  "consents.consents_read_own",
+  "customers.customers_read",
+  "customers.customers_read_own",
+  "employees.employees_read",
+  "loyalty_cards.loyalty_cards_read",
+  "loyalty_programs.loyalty_programs_read",
+  "loyalty_programs.loyalty_programs_read_live",
+  "offers.offers_read",
+  "referrals.referrals_read",
+  "reward_redemptions.reward_redemptions_read",
+  "rewards.rewards_read",
+  "rewards.rewards_read_live",
+  "stamp_transactions.stamp_transactions_read",
+];
+
+const names = (rows: Record<string, unknown>[], key = "fn") => rows.map((r) => String(r[key]));
+
+export async function executableBy(q: Query, role: string): Promise<string[]> {
+  const { rows } = await q(
+    `select n.nspname || '.' || p.proname as fn
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname in ('public', 'private') and has_function_privilege($1, p.oid, 'execute')
+      order by 1`,
+    [role],
+  );
+  return names(rows);
+}
+
+export async function executableByPublic(q: Query): Promise<string[]> {
+  const { rows } = await q(
+    `select n.nspname || '.' || p.proname as fn
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace,
+            lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+      where n.nspname in ('public', 'private') and a.grantee = 0 and a.privilege_type = 'EXECUTE'`,
+  );
+  return names(rows);
+}
+
+/** search_path setting and owner of every function in public and private. */
+export async function functionSettings(q: Query) {
+  const { rows } = await q(
+    `select n.nspname || '.' || p.proname as fn, p.proconfig, pg_get_userbyid(p.proowner) as owner
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private')`,
+  );
+  return rows as { fn: string; proconfig: string[] | null; owner: string }[];
+}
+
+/** Table grants beyond "authenticated may SELECT public tables". Expected: none. */
+export async function extraTableGrants(q: Query) {
+  const { rows } = await q(
+    `select grantee, table_schema || '.' || table_name as t, privilege_type
+       from information_schema.role_table_grants
+      where grantee in ('anon', 'authenticated', 'PUBLIC') and table_schema in ('public', 'private')
+        and not (grantee = 'authenticated' and privilege_type = 'SELECT' and table_schema = 'public')`,
+  );
+  return rows;
+}
+
+/** Columns of loyalty_cards that `authenticated` may read. qr_token must not be one of them. */
+export async function readableCardColumns(q: Query): Promise<string[]> {
+  const { rows } = await q(
+    `select column_name from information_schema.column_privileges
+      where grantee = 'authenticated' and table_name = 'loyalty_cards' and privilege_type = 'SELECT' order by 1`,
+  );
+  return names(rows, "column_name");
+}
+
+export async function policies(q: Query) {
+  const { rows } = await q(
+    `select tablename, policyname, cmd, roles::text as roles, permissive from pg_policies where schemaname = 'public' order by 1, 2`,
+  );
+  return rows as { tablename: string; policyname: string; cmd: string; roles: string; permissive: string }[];
+}
+
+export async function tablesWithoutRls(q: Query): Promise<string[]> {
+  const { rows } = await q(
+    "select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity order by 1",
+  );
+  return names(rows, "relname");
+}

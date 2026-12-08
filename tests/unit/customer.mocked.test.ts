@@ -2,6 +2,8 @@
  * MOCKED tests. Supabase Auth (phone OTP) and the database are replaced by an
  * in-memory fake. They check our decisions: what is validated, what is sent to
  * Supabase, what is never taken from the browser, and where users are redirected.
+ * The code is sent and verified in the browser (lib/phone-otp.ts); the server only
+ * finishes registration or sign-in (finishPhoneSignIn).
  * Real OTP delivery is covered only by tests/integration (needs an SMS provider
  * or Supabase test phone numbers).
  */
@@ -13,7 +15,8 @@ vi.mock("@supabase/ssr", () => ({ createServerClient: vi.fn() }));
 
 import { createServerClient } from "@supabase/ssr";
 import { requireCustomer } from "@/lib/customer";
-import { phoneStep, updateMarketingConsent, type PhoneFlowState } from "@/lib/customer-actions";
+import { finishPhoneSignIn, updateMarketingConsent } from "@/lib/customer-actions";
+import { BAD_CODE, cleanCode, SEND_FAILED, sendCode, VERIFY_FAILED, verifyCode } from "@/lib/phone-otp";
 import { CONSENT_VERSIONS } from "@/lib/registration";
 import { createClient } from "@/lib/supabase/server";
 import { proxy } from "@/proxy";
@@ -88,8 +91,7 @@ function form(fields: Record<string, string>) {
   return data;
 }
 
-const initial = (mode: "register" | "login"): PhoneFlowState => ({ step: "details", mode, values: {}, errors: {} });
-const registration = { intent: "send", mode: "register", full_name: "Maria Ionescu", phone: "0722 123 456", terms: "on" };
+const registration = { mode: "register", full_name: "Maria Ionescu", phone: "+40722123456", terms: "on" };
 
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
@@ -100,83 +102,71 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("sending the verification code [mocked]", () => {
-  it("does not contact Supabase when the form is invalid", async () => {
+describe("sending the code from the browser [mocked]", () => {
+  it("asks Supabase for a code with shouldCreateUser, so registered and new phones get the same answer", async () => {
     const client = fakeSupabase();
-    const state = await phoneStep(initial("register"), form({ ...registration, phone: "123", terms: "" }));
-    expect(state.step).toBe("details");
-    expect(state.errors).toMatchObject({ phone: expect.any(String), terms: expect.any(String) });
-    expect(client.calls.otp).toEqual([]);
+    expect(await sendCode(client.auth as never, "+40722123456")).toEqual({ ok: true });
+    expect(client.calls.otp).toEqual([{ phone: "+40722123456", options: { shouldCreateUser: true, captchaToken: undefined } }]);
   });
 
-  it("sends the code to the normalized phone and moves to the code step", async () => {
+  it("passes a CAPTCHA token through to Supabase when a widget provides one", async () => {
     const client = fakeSupabase();
-    const state = await phoneStep(initial("register"), form(registration));
-    expect(client.calls.otp).toEqual([{ phone: "+40722123456", options: { shouldCreateUser: true } }]);
-    expect(state).toMatchObject({ step: "code", values: { phone: "+40722123456", full_name: "Maria Ionescu" } });
-  });
-
-  it("answers sign-in requests the same way whether or not the phone is registered", async () => {
-    const client = fakeSupabase();
-    const state = await phoneStep(initial("login"), form({ intent: "send", mode: "login", phone: "0722123456" }));
-    expect(client.calls.otp).toEqual([{ phone: "+40722123456", options: { shouldCreateUser: true } }]);
-    const register = await phoneStep(initial("register"), form(registration));
-    expect(state.notice).toBe(register.notice);
+    await sendCode(client.auth as never, "+40722123456", "turnstile-token");
+    expect(client.calls.otp).toEqual([{ phone: "+40722123456", options: { shouldCreateUser: true, captchaToken: "turnstile-token" } }]);
   });
 
   it("reports a provider failure without saying anything about the account", async () => {
-    fakeSupabase({ otpError: { message: "Unsupported phone provider", status: 400 } });
-    const state = await phoneStep(initial("register"), form(registration));
-    expect(state.step).toBe("details");
-    expect(state.errors.form).toBe("Nu am putut trimite codul acum. Încearcă din nou în câteva minute.");
-  });
-
-  it("passes a CAPTCHA token from a Turnstile or hCaptcha widget to Supabase, and nothing when there is none", async () => {
-    const client = fakeSupabase();
-    await phoneStep(initial("register"), form({ ...registration, "cf-turnstile-response": "turnstile-token" }));
-    await phoneStep(initial("login"), form({ intent: "send", mode: "login", phone: "0722123456", "h-captcha-response": "hcaptcha-token" }));
-    await phoneStep(initial("register"), form(registration));
-    expect(client.calls.otp.map((c) => (c as { options: { captchaToken?: string } }).options.captchaToken)).toEqual([
-      "turnstile-token",
-      "hcaptcha-token",
-      undefined,
-    ]);
+    const client = fakeSupabase({ otpError: { message: "Phone provider unavailable", status: 500 } });
+    expect(await sendCode(client.auth as never, "+40722123456")).toEqual({ ok: false, message: SEND_FAILED });
   });
 
   it("asks the customer to wait when Supabase rate-limits", async () => {
-    fakeSupabase({ otpError: { message: "For security purposes...", status: 429 } });
-    const state = await phoneStep(initial("register"), form(registration));
-    expect(state.errors.form).toBe("Prea multe încercări. Așteaptă un minut și încearcă din nou.");
+    const client = fakeSupabase({ otpError: { message: "rate limit", status: 429 } });
+    expect(await sendCode(client.auth as never, "+40722123456")).toMatchObject({ ok: false, message: expect.stringContaining("Așteaptă") });
   });
 });
 
-describe("verifying the code [mocked]", () => {
-  const verify = { ...registration, intent: "verify", phone: "+40722123456", code: "123456" };
+describe("verifying the code from the browser [mocked]", () => {
+  it("accepts 4-10 digits with spaces and rejects anything else before calling Supabase", () => {
+    expect(cleanCode(" 123 456 ")).toBe("123456");
+    for (const bad of ["12ab", "123", "12345678901", ""]) expect(cleanCode(bad)).toBeNull();
+    expect(BAD_CODE).toContain("cifre");
+  });
 
-  it("keeps the customer on the code step when the code is wrong, and registers nothing", async () => {
+  it("checks the code as an SMS code for that phone", async () => {
+    const client = fakeSupabase();
+    expect(await verifyCode(client.auth as never, "+40722123456", "123456")).toEqual({ ok: true });
+    expect(client.calls.verify).toEqual([{ phone: "+40722123456", token: "123456", type: "sms" }]);
+  });
+
+  it("says only that the code is wrong or expired", async () => {
     const client = fakeSupabase({ verifyError: true });
-    const state = await phoneStep(initial("register"), form(verify));
-    expect(state).toMatchObject({ step: "code", errors: { code: "Codul nu este corect sau a expirat." } });
+    expect(await verifyCode(client.auth as never, "+40722123456", "000000")).toEqual({ ok: false, message: VERIFY_FAILED });
+  });
+});
+
+describe("finishing on the server after the code is verified [mocked]", () => {
+  it("does nothing without the session the verification sets", async () => {
+    const client = fakeSupabase();
+    expect(await finishPhoneSignIn(form(registration))).toEqual({ form: "Sesiunea a expirat. Cere un cod nou." });
     expect(client.calls.rpc).toEqual([]);
   });
 
-  it("rejects a malformed code without calling Supabase", async () => {
-    const client = fakeSupabase();
-    const state = await phoneStep(initial("register"), form({ ...verify, code: "12ab" }));
-    expect(state.errors.code).toBeDefined();
-    expect(client.calls.verify).toEqual([]);
+  it("validates the form again on the server and registers nothing when it is invalid", async () => {
+    const client = fakeSupabase({ sub: "user-1" });
+    expect(await finishPhoneSignIn(form({ ...registration, terms: "" }))).toHaveProperty("form");
+    expect(await finishPhoneSignIn(form({ ...registration, full_name: "" }))).toHaveProperty("form");
+    expect(client.calls.rpc).toEqual([]);
   });
 
   it("registers with server-side consent versions and never with values sent by the browser", async () => {
     const client = fakeSupabase({ sub: "user-1" });
     const target = await redirectedTo(() =>
-      phoneStep(
-        initial("register"),
-        form({ ...verify, terms_version: "v999", marketing_version: "v999", customer_id: "someone-else", role: "admin" }),
-      ),
+      finishPhoneSignIn(form({ ...registration, terms_version: "v999", marketing_version: "v999", customer_id: "someone-else", role: "admin" })),
     );
     expect(target).toBe("/inscriere/gata");
-    expect(client.calls.verify).toEqual([{ phone: "+40722123456", token: "123456", type: "sms" }]);
+    expect(client.calls.otp).toEqual([]);
+    expect(client.calls.verify).toEqual([]);
     expect(client.calls.rpc).toEqual([
       [
         "register_customer",
@@ -195,37 +185,32 @@ describe("verifying the code [mocked]", () => {
 
   it("passes marketing consent only when the box was ticked", async () => {
     const client = fakeSupabase({ sub: "user-1" });
-    await redirectedTo(() => phoneStep(initial("register"), form({ ...verify, marketing: "on" })));
+    await redirectedTo(() => finishPhoneSignIn(form({ ...registration, marketing: "on" })));
     expect(client.calls.rpc[0][1].p_marketing).toBe(true);
   });
 
   it("explains database refusals in Romanian", async () => {
     fakeSupabase({ sub: "user-1", rpcError: "consent_version_mismatch" });
-    const state = await phoneStep(initial("register"), form(verify));
-    expect(state.errors.form).toBe("Textele programului au fost actualizate. Reîncarcă pagina și încearcă din nou.");
+    expect(await finishPhoneSignIn(form(registration))).toEqual({
+      form: "Textele programului au fost actualizate. Reîncarcă pagina și încearcă din nou.",
+    });
   });
 
   it("finishes registration when the email could not be saved, without saying whose it is", async () => {
     fakeSupabase({ sub: "user-1", rpcData: { customer_id: "c1", card_id: "k1", created: true, email_saved: false } });
-    expect(await redirectedTo(() => phoneStep(initial("register"), form({ ...verify, email: "a@b.ro" })))).toBe("/inscriere/gata?email=0");
+    expect(await redirectedTo(() => finishPhoneSignIn(form({ ...registration, email: "a@b.ro" })))).toBe("/inscriere/gata?email=0");
     fakeSupabase({ sub: "user-1", rpcData: { customer_id: "c1", card_id: "k1", created: true, email_saved: true } });
-    expect(await redirectedTo(() => phoneStep(initial("register"), form({ ...verify, email: "a@b.ro" })))).toBe("/inscriere/gata");
+    expect(await redirectedTo(() => finishPhoneSignIn(form({ ...registration, email: "a@b.ro" })))).toBe("/inscriere/gata");
   });
 
   it("sends a returning customer to their card after sign-in", async () => {
     fakeSupabase({ sub: "user-1", customer: { id: "c1", full_name: "Maria" } });
-    const target = await redirectedTo(() =>
-      phoneStep(initial("login"), form({ intent: "verify", mode: "login", phone: "+40722123456", code: "123456" })),
-    );
-    expect(target).toBe("/card");
+    expect(await redirectedTo(() => finishPhoneSignIn(form({ mode: "login", phone: "+40722123456" })))).toBe("/card");
   });
 
   it("sends a verified phone without a card to registration", async () => {
     fakeSupabase({ sub: "user-1", customer: null });
-    const target = await redirectedTo(() =>
-      phoneStep(initial("login"), form({ intent: "verify", mode: "login", phone: "+40722123456", code: "123456" })),
-    );
-    expect(target).toBe("/inscriere?neinscris=1");
+    expect(await redirectedTo(() => finishPhoneSignIn(form({ mode: "login", phone: "+40722123456" })))).toBe("/inscriere?neinscris=1");
   });
 });
 

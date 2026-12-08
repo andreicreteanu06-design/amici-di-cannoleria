@@ -1,7 +1,7 @@
 /**
  * REAL integration tests against a Supabase DEVELOPMENT project (real Auth, real
- * PostgREST, real JWTs). Skipped unless SUPABASE_INTEGRATION=1 and the variables
- * from .env.example are set. Never point this at production: it creates and then
+ * PostgREST, real JWTs). Needs SUPABASE_INTEGRATION=1 and the variables from
+ * .env.example (see tests/integration/hosted.ts). Never point this at production: it creates and then
  * deletes three test users and their employee rows.
  *
  *   SUPABASE_INTEGRATION=1 npm run test:integration
@@ -10,23 +10,17 @@
  */
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { describeHosted, env } from "./hosted";
 
-try {
-  process.loadEnvFile(".env.local");
-} catch {
-  // no .env.local: rely on the shell environment
-}
-
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-const secretKey = process.env.SUPABASE_SECRET_KEY;
-const enabled = process.env.SUPABASE_INTEGRATION === "1" && Boolean(url && publishableKey && secretKey);
+const url = env.NEXT_PUBLIC_SUPABASE_URL;
+const publishableKey = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const secretKey = env.SUPABASE_SECRET_KEY;
 
 const noSession = { auth: { persistSession: false, autoRefreshToken: false } };
 type TestUser = { email: string; password: string; authUserId: string; employeeId: string };
 
-describe.skipIf(!enabled)("Supabase Auth + database authorization [real integration]", () => {
+describeHosted("staff and owner sign-in and database authorization", ["SUPABASE_SECRET_KEY"], () => {
   let admin: SupabaseClient;
   const users: Record<"owner" | "staff" | "disabled", TestUser> = {} as never;
 

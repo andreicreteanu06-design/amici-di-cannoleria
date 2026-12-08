@@ -48,7 +48,7 @@ Role changes (`staff` ↔ `admin`) are an `update public.employees set role = �
 - **"Allow new users to sign up" must stay ON**, because customer phone OTP creates the Auth user on first sign-in (Phase 4). This replaces the Phase 3 advice to switch it off.
 - **Enable the Before User Created hook** (Authentication → Hooks → Postgres → `private.hook_before_user_created`, migration 500). Since migration 600 it allows only phone sign-ups; every email, invite, OAuth, SSO, Web3 or anonymous sign-up is rejected with 403. Without the hook, anyone could create an email/password account; it would get no data (RLS), but it should not exist. Which flows call the hook: [CUSTOMER.md](CUSTOMER.md#which-account-creation-flows-call-the-sign-up-hook).
 - Keep email confirmation on and anonymous sign-ins off.
-- **CAPTCHA**: when it is switched on in Supabase it also applies to password sign-in, so `/login` needs the widget first ([SUPABASE-SETUP.md](SUPABASE-SETUP.md#5-configure-captcha-only-after-the-widgets-exist)).
+- **CAPTCHA**: when it is switched on in Supabase it also applies to password sign-in, so `/login` needs the widget first ([SUPABASE-SETUP.md](SUPABASE-SETUP.md#8-captcha-only-after-the-widgets-exist)).
 - Authentication → URL Configuration → Site URL = the deployed app URL.
 - Consider a shorter JWT expiry (Settings → JWT, default 3600 s): signing out revokes the refresh token, but an already issued access token stays valid until it expires. Disabled employees are blocked regardless.
 
@@ -58,7 +58,7 @@ Role changes (`staff` ↔ `admin`) are an `update public.employees set role = �
 | --- | --- | --- |
 | `tests/unit/auth.mocked.test.ts` | **Mocked** Supabase client | Vitest, no network. Page guard, sign-in/sign-out actions, proxy redirects |
 | `tests/db/authorization.test.ts` | Real PostgreSQL 17, **simulated** Supabase JWT claims | Function privileges, `search_path`, forged role claims, self-promotion, disabled employees |
-| `tests/integration/supabase-auth.test.ts` | **Real** Supabase Auth + PostgREST | Skipped unless `SUPABASE_INTEGRATION=1` and `.env.local` is filled. Development project only |
+| `tests/integration/supabase-auth.test.ts`, `owner-staff.test.ts`, `hosted-schema.test.ts` | **Real** Supabase Auth + PostgREST + catalog | Development project only. Listed as skipped in `npm test`; `npm run test:integration` fails until configured ([SUPABASE-SETUP.md](SUPABASE-SETUP.md#10-integration-tests-against-amici-dev)) |
 | `tests/db/signup-hook.test.ts` | Real PostgreSQL 17 | Before User Created hook: phone sign-ups only |
 | `tests/db/migrations.test.ts` | Real PostgreSQL 17 | Migration order, privileges, policies, and the employee provisioning guard (700) |
 
@@ -66,7 +66,7 @@ Customer authentication tests are listed in [CUSTOMER.md](CUSTOMER.md#tests).
 
 ```bash
 npm test                                   # mocked + database tests
-SUPABASE_INTEGRATION=1 npm run test:integration   # real Supabase (dev project)
+npm run test:integration                   # real Supabase (dev project); needs .env.local
 ```
 
 The integration tests have not been run yet: no Supabase project is configured. Passing mocked tests does not prove the production setup works.

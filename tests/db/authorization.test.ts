@@ -5,6 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AUTHENTICATED_API, executableBy } from "./catalog";
 import { createActiveProgram, createCard, createEmployee, freshDb, insertTx, type Db } from "./helpers";
 
 let db: Db;
@@ -34,53 +35,14 @@ async function withClaims(claims: Record<string, unknown>, sql: string, params: 
 }
 
 describe("function execution privileges", () => {
-  const executable = async (role: string) => {
-    const { rows } = await db.pool.query(
-      `select n.nspname || '.' || p.proname as fn
-         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-        where n.nspname in ('public', 'private') and has_function_privilege($1, p.oid, 'execute')
-        order by 1`,
-      [role],
-    );
-    return rows.map((r) => r.fn);
-  };
+  const executable = (role: string) => executableBy(db.pool.query.bind(db.pool), role);
 
   it("lets anonymous users execute nothing", async () => {
     expect(await executable("anon")).toEqual([]);
   });
 
   it("lets signed-in users execute only the ledger API, the customer API and the RLS helpers", async () => {
-    expect(await executable("authenticated")).toEqual([
-      "private.current_customer_id",
-      "private.is_admin",
-      "private.is_employee",
-      "public.admin_analytics",
-      "public.admin_customer_detail",
-      "public.admin_get_program",
-      "public.admin_list_customers",
-      "public.admin_list_employees",
-      "public.admin_list_redemptions",
-      "public.admin_list_rewards",
-      "public.admin_overview",
-      "public.admin_provision_employee",
-      "public.admin_save_program",
-      "public.admin_save_reward",
-      "public.admin_set_employee_status",
-      "public.admin_set_program_status",
-      "public.admin_set_reward_active",
-      "public.award_stamp",
-      "public.award_stamp_by_phone",
-      "public.calculate_stamp_balance",
-      "public.get_my_card",
-      "public.redeem_reward",
-      "public.register_customer",
-      "public.reverse_stamp_transaction",
-      "public.rotate_card_qr_token",
-      "public.set_marketing_consent",
-      "public.staff_card_preview",
-      "public.staff_find_customer",
-      "public.staff_recent_operations",
-    ]);
+    expect(await executable("authenticated")).toEqual(AUTHENTICATED_API);
   });
 
   it("pins search_path on every SECURITY DEFINER function", async () => {

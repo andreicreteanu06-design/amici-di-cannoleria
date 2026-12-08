@@ -2,20 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { getCurrentCustomer } from "@/lib/customer";
-import { CONSENT_VERSIONS, normalizePhone, parseRegistration, type RegistrationErrors } from "@/lib/registration";
+import { CONSENT_VERSIONS, parseRegistration } from "@/lib/registration";
 import { createClient } from "@/lib/supabase/server";
-
-export type PhoneFlowValues = { full_name?: string; phone?: string; email?: string; marketing?: boolean; terms?: boolean };
-export type PhoneFlowState = {
-  step: "details" | "code";
-  mode: "register" | "login";
-  values: PhoneFlowValues;
-  errors: RegistrationErrors & { code?: string; form?: string };
-  notice?: string;
-};
-
-// Same text whether or not the phone already has an account (no enumeration).
-const CODE_SENT = "Dacă numărul este corect, vei primi în scurt timp un SMS cu un cod de verificare.";
 
 const REGISTER_ERRORS: Record<string, string> = {
   consent_version_mismatch: "Textele programului au fost actualizate. Reîncarcă pagina și încearcă din nou.",
@@ -32,68 +20,20 @@ const field = (data: FormData, key: string) => {
 };
 
 /**
- * One action for both steps of the phone flow (registration and sign-in):
- * intent=send sends the SMS code, intent=verify checks it and finishes.
- * Everything is validated again on every step; identity comes only from Supabase.
+ * Runs after the browser verified the SMS code (lib/phone-otp.ts): registers the customer
+ * (mode=register) or opens the card (mode=login), then redirects. Identity comes only from the
+ * session cookie that verification set, and register_customer reads the verified phone from
+ * auth.users; every form field is validated again here. Returns a message only on failure.
  */
-export async function phoneStep(_prev: PhoneFlowState, data: FormData): Promise<PhoneFlowState> {
-  const mode = field(data, "mode") === "login" ? "login" : "register";
-  const verifying = field(data, "intent") === "verify";
-  const values: PhoneFlowValues = {
-    full_name: field(data, "full_name"),
-    phone: field(data, "phone"),
-    email: field(data, "email"),
-    marketing: field(data, "marketing") === "on",
-    terms: field(data, "terms") === "on",
-  };
-  const back = (errors: PhoneFlowState["errors"]): PhoneFlowState => ({ step: "details", mode, values, errors });
-
-  let phone: string;
-  let registration = null;
-  if (mode === "register") {
-    const parsed = parseRegistration(data);
-    if (!parsed.ok) return back(parsed.errors);
-    registration = parsed.data;
-    phone = parsed.data.phone;
-  } else {
-    const normalized = normalizePhone(values.phone ?? "");
-    if (!normalized) return back({ phone: "Introdu un număr de mobil valid, de exemplu 0722 123 456." });
-    phone = normalized;
-  }
-  const codeStep = (extra: Partial<PhoneFlowState> = {}): PhoneFlowState => ({
-    step: "code",
-    mode,
-    values: { ...values, phone },
-    errors: {},
-    ...extra,
-  });
-
+export async function finishPhoneSignIn(data: FormData): Promise<{ form: string }> {
   const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims) return { form: "Sesiunea a expirat. Cere un cod nou." };
 
-  if (!verifying) {
-    // shouldCreateUser: true for sign-in too, so the response never reveals whether the phone is registered.
-    // captchaToken: filled by a Turnstile or hCaptcha widget once CAPTCHA is enabled in Supabase (docs/CUSTOMER.md);
-    // Supabase checks it with the secret stored in the dashboard, never in this app.
-    const captchaToken = field(data, "cf-turnstile-response") || field(data, "h-captcha-response") || undefined;
-    const { error } = await supabase.auth.signInWithOtp({ phone, options: { shouldCreateUser: true, captchaToken } });
-    if (error) {
-      return back({
-        form:
-          error.status === 429
-            ? "Prea multe încercări. Așteaptă un minut și încearcă din nou."
-            : "Nu am putut trimite codul acum. Încearcă din nou în câteva minute.",
-      });
-    }
-    return codeStep({ notice: CODE_SENT });
-  }
-
-  const code = field(data, "code").replace(/\s/g, "");
-  if (!/^\d{4,10}$/.test(code)) return codeStep({ errors: { code: "Codul are doar cifre. Verifică SMS-ul primit." } });
-
-  const { error: verifyError } = await supabase.auth.verifyOtp({ phone, token: code, type: "sms" });
-  if (verifyError) return codeStep({ errors: { code: "Codul nu este corect sau a expirat." } });
-
-  if (registration) {
+  if (field(data, "mode") === "register") {
+    const parsed = parseRegistration(data);
+    if (!parsed.ok) return { form: "Verifică datele din formular și încearcă din nou." };
+    const registration = parsed.data;
     const { data: registered, error } = await supabase.rpc("register_customer", {
       p_full_name: registration.fullName,
       p_email: registration.email,
@@ -103,7 +43,7 @@ export async function phoneStep(_prev: PhoneFlowState, data: FormData): Promise<
       p_marketing: registration.marketing,
       p_marketing_version: CONSENT_VERSIONS.marketing,
     });
-    if (error) return back({ form: REGISTER_ERRORS[error.message] ?? "Înscrierea nu a reușit. Încearcă din nou." });
+    if (error) return { form: REGISTER_ERRORS[error.message] ?? "Înscrierea nu a reușit. Încearcă din nou." };
     redirect(registration.email && registered?.email_saved === false ? "/inscriere/gata?email=0" : "/inscriere/gata");
   }
 

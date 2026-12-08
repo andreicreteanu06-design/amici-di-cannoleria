@@ -1,30 +1,21 @@
 /**
  * REAL integration tests: Supabase phone OTP, the Before User Created hook, and
- * customer RLS on a Supabase DEVELOPMENT project. Skipped unless:
- *   SUPABASE_INTEGRATION=1, the variables from .env.example, and
- *   SUPABASE_TEST_PHONE + SUPABASE_TEST_OTP: a Supabase "test phone number" with a fixed
- *   code (Authentication > Providers > Phone > Test phone numbers), so no SMS is sent.
- * Optional second customer for the isolation test: SUPABASE_TEST_PHONE_2 + SUPABASE_TEST_OTP_2.
+ * customer RLS on a Supabase DEVELOPMENT project. Needs SUPABASE_INTEGRATION=1, the variables from
+ * .env.example, SUPABASE_SECRET_KEY, and two Supabase "test phone numbers" with fixed codes
+ * (SUPABASE_TEST_PHONE/_OTP and SUPABASE_TEST_PHONE_2/_OTP_2; Authentication > Providers > Phone >
+ * Test phone numbers), so no SMS is sent. The calls are the ones the browser makes (lib/phone-otp.ts).
  *
  * The customer created for the test phone stays in the dev project (consents are
  * append-only); later runs reuse it, since register_customer is idempotent.
  */
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
+import { describeHosted, env } from "./hosted";
 import { CONSENT_VERSIONS } from "@/lib/registration";
 
-try {
-  process.loadEnvFile(".env.local");
-} catch {
-  // no .env.local: rely on the shell environment
-}
-
-const env = process.env;
 const url = env.NEXT_PUBLIC_SUPABASE_URL;
 const key = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-const configured = env.SUPABASE_INTEGRATION === "1" && Boolean(url && key && env.SUPABASE_TEST_PHONE && env.SUPABASE_TEST_OTP);
-const secondCustomer = configured && Boolean(env.SUPABASE_TEST_PHONE_2 && env.SUPABASE_TEST_OTP_2);
 const noSession = { auth: { persistSession: false, autoRefreshToken: false } };
 
 async function signInWithPhone(phone: string, otp: string): Promise<SupabaseClient> {
@@ -56,7 +47,7 @@ async function myCard(client: SupabaseClient) {
   return data as { card: { id: string; qr_token: string } | null; balance: number; transactions: Record<string, unknown>[] };
 }
 
-describe.skipIf(!configured)("customer phone OTP + RLS [real integration]", () => {
+describeHosted("customer phone OTP and RLS", ["SUPABASE_SECRET_KEY", "SUPABASE_TEST_PHONE", "SUPABASE_TEST_OTP", "SUPABASE_TEST_PHONE_2", "SUPABASE_TEST_OTP_2"], () => {
   it("rejects a wrong code and gives no session", async () => {
     const client = createClient(url!, key!, noSession);
     await client.auth.signInWithOtp({ phone: env.SUPABASE_TEST_PHONE!, options: { shouldCreateUser: true } });
@@ -118,7 +109,7 @@ describe.skipIf(!configured)("customer phone OTP + RLS [real integration]", () =
   });
 
   // Staff accounts are created with the Admin API, which Supabase Auth does not run the hook for.
-  it.skipIf(!env.SUPABASE_SECRET_KEY)("still lets the Admin API create a staff email account (hook not called there)", async () => {
+  it("still lets the Admin API create a staff email account (hook not called there)", async () => {
     const admin = createClient(url!, env.SUPABASE_SECRET_KEY!, noSession);
     const { data, error } = await admin.auth.admin.createUser({
       email: `it-staff-${randomUUID()}@example.test`,
@@ -129,7 +120,7 @@ describe.skipIf(!configured)("customer phone OTP + RLS [real integration]", () =
     await admin.auth.admin.deleteUser(data.user!.id); // never linked to an employees row
   });
 
-  it.skipIf(!secondCustomer)("keeps two customers' cards and ledgers apart", async () => {
+  it("keeps two customers' cards and ledgers apart", async () => {
     const a = await signInWithPhone(env.SUPABASE_TEST_PHONE!, env.SUPABASE_TEST_OTP!);
     const b = await signInWithPhone(env.SUPABASE_TEST_PHONE_2!, env.SUPABASE_TEST_OTP_2!);
     const regA = await registerCustomer(a);
