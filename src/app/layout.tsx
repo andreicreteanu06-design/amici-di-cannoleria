@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque } from "next/font/google";
+import { ServiceWorker } from "@/components/service-worker";
 import "./globals.css";
 
 // Provisional display face until the client supplies brand fonts. The opsz axis is loaded so large
@@ -9,6 +10,8 @@ const display = Bricolage_Grotesque({ subsets: ["latin", "latin-ext"], axes: ["o
 export const metadata: Metadata = {
   title: "Amici di Cannoleria",
   description: "Programul de fidelitate Cannoleria Titulescu",
+  appleWebApp: { capable: true, title: "Amici", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = { themeColor: "#ffffff", viewportFit: "cover" };
@@ -16,7 +19,10 @@ export const viewport: Viewport = { themeColor: "#ffffff", viewportFit: "cover" 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ro" className={`h-full antialiased ${display.variable}`}>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <ServiceWorker />
+      </body>
     </html>
   );
 }

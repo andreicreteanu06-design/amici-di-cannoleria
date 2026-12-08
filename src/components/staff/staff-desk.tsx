@@ -50,7 +50,7 @@ const primary =
 const secondary =
   "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-ink/20 bg-surface px-4 font-medium text-ink transition-[transform,background-color] duration-150 ease-out hover:bg-ink/5 active:scale-[0.98] disabled:opacity-50";
 const quiet = "min-h-11 rounded-lg px-3 font-medium text-ink underline decoration-accent decoration-2 underline-offset-4 hover:bg-ink/5";
-const field = "min-h-12 w-full rounded-xl border border-ink/25 bg-surface px-4 text-lg text-ink placeholder:text-ink/45";
+const field = "min-h-12 w-full rounded-xl border border-ink/25 bg-surface px-4 text-lg text-ink placeholder:text-ink/72";
 
 export function StaffDesk({ program }: { program: ProgramState }) {
   const router = useRouter();
@@ -189,7 +189,7 @@ export function StaffDesk({ program }: { program: ProgramState }) {
                 <li key={reward.id} className="ticket flex items-stretch overflow-hidden rounded-xl border border-ink/15">
                   <span
                     className={`grid w-14 shrink-0 place-items-center border-r border-dashed border-ink/30 text-lg font-bold tabular-nums ${
-                      reward.available ? "bg-accent/20" : "bg-ink/5 text-ink/60"
+                      reward.available ? "bg-accent/20" : "bg-ink/5 text-ink/72"
                     }`}
                   >
                     {reward.required_stamps}

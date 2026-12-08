@@ -62,7 +62,9 @@ Never prefix the secret key with `NEXT_PUBLIC_`, and never commit `.env.local`. 
 | `/admin` | Owner dashboard: program, rewards, customers, employees, analytics | protected, works (needs Supabase) |
 | `/api/health` | Liveness + "is Supabase configured" (never returns values) | works |
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the structure and rules, [docs/AUTH.md](docs/AUTH.md) for employee sign-in, roles and creating employee accounts, [docs/STAFF.md](docs/STAFF.md) for the staff dashboard, [docs/CUSTOMER.md](docs/CUSTOMER.md) for customer registration, phone OTP, the card, QR tokens and the required Supabase/SMS configuration, [docs/GDPR.md](docs/GDPR.md) for personal data and consent, [docs/DATABASE.md](docs/DATABASE.md) for the schema, functions and security model, and [docs/SUPABASE-SETUP.md](docs/SUPABASE-SETUP.md) for the step-by-step setup of a development project.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the structure and rules, [docs/AUTH.md](docs/AUTH.md) for employee sign-in, roles and creating employee accounts, [docs/STAFF.md](docs/STAFF.md) for the staff dashboard, [docs/CUSTOMER.md](docs/CUSTOMER.md) for customer registration, phone OTP, the card, QR tokens and the required Supabase/SMS configuration, [docs/GDPR.md](docs/GDPR.md) for personal data and consent, [docs/DATABASE.md](docs/DATABASE.md) for the schema, functions and security model, [docs/SUPABASE-SETUP.md](docs/SUPABASE-SETUP.md) for the step-by-step setup of a development project, and [docs/WALLET.md](docs/WALLET.md) for the Apple / Google Wallet plan (not built).
+
+**Installable web app (PWA).** `src/app/manifest.ts` (starts at `/card`), provisional icons in `public/icons/` (made from the logo; replace with a square mark, see its README), and `public/sw.js`, which only shows `public/offline.html` when there is no network. It caches nothing else: no pages, data, sessions or QR codes, and there is no offline stamping. The worker registers in production builds only.
 
 ## Brand assets
 

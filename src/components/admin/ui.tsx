@@ -12,7 +12,7 @@ export const secondary =
 export const danger =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-red-700/40 bg-surface px-4 font-medium text-red-900 transition-[transform,background-color] duration-150 ease-out hover:bg-red-50 active:scale-[0.98] disabled:opacity-50";
 export const field =
-  "min-h-12 w-full rounded-xl border border-ink/25 bg-surface px-4 text-base text-ink tabular-nums placeholder:text-ink/45 aria-[invalid=true]:border-red-700";
+  "min-h-12 w-full rounded-xl border border-ink/25 bg-surface px-4 text-base text-ink tabular-nums placeholder:text-ink/72 aria-[invalid=true]:border-red-700";
 
 export function PageHeader({ title, lead, action }: { title: string; lead?: ReactNode; action?: ReactNode }) {
   return (

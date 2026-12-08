@@ -15,7 +15,7 @@ vi.mock("@supabase/ssr", () => ({ createServerClient: vi.fn() }));
 
 import { createServerClient } from "@supabase/ssr";
 import { requireCustomer } from "@/lib/customer";
-import { finishPhoneSignIn, updateMarketingConsent } from "@/lib/customer-actions";
+import { finishPhoneSignIn, signOutCustomer, updateMarketingConsent } from "@/lib/customer-actions";
 import { BAD_CODE, cleanCode, SEND_FAILED, sendCode, VERIFY_FAILED, verifyCode } from "@/lib/phone-otp";
 import { CONSENT_VERSIONS } from "@/lib/registration";
 import { createClient } from "@/lib/supabase/server";
@@ -38,6 +38,7 @@ function fakeSupabase(
     verify: [] as unknown[],
     rpc: [] as [string, Record<string, unknown>][],
     filters: [] as [string, unknown][],
+    signOut: 0,
   };
   const query = {
     select: () => query,
@@ -61,7 +62,10 @@ function fakeSupabase(
           ? { data: { session: null, user: null }, error: { message: "Token has expired or is invalid" } }
           : { data: { session: {}, user: { id: opts.sub ?? "user-1" } }, error: null };
       },
-      signOut: async () => ({ error: null }),
+      signOut: async () => {
+        calls.signOut += 1;
+        return { error: null };
+      },
     },
     from: () => query,
     rpc: async (name: string, args: Record<string, unknown>) => {
@@ -263,10 +267,24 @@ describe("proxy for customer pages [mocked]", () => {
     }
   });
 
+  it("treats an expired or forged session cookie like no session", async () => {
+    fakeSupabase(); // getClaims finds no valid claims for the cookie
+    const expired = new NextRequest(new URL("/card", "http://localhost:3000"), { headers: { cookie: "sb-example-auth-token=expired" } });
+    expect(new URL((await proxy(expired)).headers.get("location") ?? "http://x/none").pathname).toBe("/card/intrare");
+  });
+
   it("leaves registration, sign-in and legal pages public", async () => {
     fakeSupabase();
     for (const path of ["/inscriere", "/card/intrare", "/termeni", "/confidentialitate"]) {
       expect((await proxy(request(path))).headers.get("location"), path).toBeNull();
     }
+  });
+});
+
+describe("customer sign-out [mocked]", () => {
+  it("ends the Supabase session and returns to the sign-in page", async () => {
+    const client = fakeSupabase({ sub: "user-1", customer: { id: "c1", full_name: "Maria" } });
+    expect(await redirectedTo(() => signOutCustomer())).toBe("/card/intrare");
+    expect(client.calls.signOut).toBe(1);
   });
 });
