@@ -1,0 +1,11 @@
+# Graphify scope (gitignore syntax). Graphify also honours .gitignore (.next, node_modules, .env*,
+# .pgdata-test, *.tsbuildinfo) and always skips .env/.pem/key files and its own graphify-out/.
+# Kept out: design-tool state and screenshots, static images, agent skill files, and data-like SQL.
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/questions/
+.claude/
+public/
+# fictional development seed data and the local Supabase stub (fakes auth.users; not the real schema)
+supabase/seed.sql
+tests/db/supabase-stub.sql

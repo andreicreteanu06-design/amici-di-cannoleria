@@ -43,3 +43,6 @@ next-env.d.ts
 
 # local test database
 /.pgdata-test/
+
+# Graphify knowledge graph (generated locally: graphify extract . --code-only / graphify update .)
+/graphify-out/
