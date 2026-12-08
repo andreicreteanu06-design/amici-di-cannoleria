@@ -3,6 +3,7 @@ import { ActivityList } from "@/components/staff/activity-list";
 import { BackIcon } from "@/components/staff/icons";
 import type { AdminRedemption, Analytics, CustomerDetail, CustomerEvent, CustomerRow, Overview } from "@/lib/admin-view";
 import { CustomerAdmin } from "./customer-admin";
+import { CustomerLedger } from "./customer-ledger";
 import type { Operation } from "@/lib/staff-view";
 import { stamps } from "@/lib/ro";
 import { BarChart } from "./bar-chart";
@@ -12,13 +13,6 @@ import { field, Figure, fmt, fmtDate, fmtDateTime, LifecycleCard, LoadError, Pag
 
 const STATUS: Record<string, string> = { active: "Activ", blocked: "Blocat", anonymized: "Anonimizat" };
 const CARD: Record<string, string> = { active: "Activ", blocked: "Blocat", replaced: "Înlocuit" };
-const TYPE: Record<string, string> = {
-  earn: "Ștampilă la vizită",
-  signup_bonus: "Bonus de înscriere",
-  redemption: "Recompensă",
-  reversal: "Corecție",
-  expiry: "Ștampile expirate",
-};
 export const CUSTOMER_STATUSES = Object.keys(STATUS);
 
 export function CustomerListView(props: {
@@ -200,31 +194,7 @@ export function CustomerDetailView({ detail: d, events }: { detail: CustomerDeta
         </div>
 
         <Panel title="Istoric" aside={<span className="text-sm text-ink/72">ultimele 100 de operații</span>}>
-          {d.transactions.length === 0 ? (
-            <p className="text-ink/72">Nicio operație pe card încă.</p>
-          ) : (
-            <ul className="divide-y divide-ink/[0.08] overflow-hidden rounded-2xl border border-ink/12">
-              {d.transactions.map((t, i) => (
-                <li key={`${t.at}-${i}`} className="flex items-center gap-3 px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className={`font-medium ${t.reversed ? "line-through decoration-ink/40" : ""}`}>
-                      {TYPE[t.type] ?? t.type}
-                      {t.reward ? `: ${t.reward}` : ""}
-                    </p>
-                    <p className="text-sm text-ink/72 tabular-nums">
-                      {fmtDateTime(t.at)}
-                      {t.employee ? ` · ${t.employee}` : ""}
-                      {t.reason ? ` · ${t.reason}` : ""}
-                    </p>
-                  </div>
-                  {t.reversed && <span className="rounded-full bg-ink/10 px-2 py-0.5 text-xs font-medium">Anulată</span>}
-                  <span className={`font-display text-lg font-semibold tabular-nums ${t.delta < 0 ? "text-ink/72" : ""}`}>
-                    {t.delta > 0 ? `+${t.delta}` : `−${Math.abs(t.delta)}`}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <CustomerLedger transactions={d.transactions} />
         </Panel>
       </div>
     </>

@@ -62,8 +62,14 @@ export type CustomerDetail = {
   customer: { id: string; full_name: string; phone: string; email: string | null; status: CustomerRow["status"]; created_at: string };
   card: { number: string; status: string; created_at: string; balance: number } | null;
   marketing: { status: "granted" | "revoked"; text_version: string; at: string } | null;
-  transactions: { at: string; type: string; delta: number; reason: string | null; employee: string | null; reward: string | null; reversed: boolean }[];
+  transactions: LedgerRow[];
 };
+
+export type LedgerRow = { id: string; at: string; type: string; delta: number; reason: string | null; employee: string | null; reward: string | null; reversed: boolean };
+
+/** The ledger types reverse_stamp_transaction accepts; the database still checks the rest (balance, races). */
+const REVERSIBLE = new Set(["earn", "signup_bonus", "redemption"]);
+export const canReverse = (t: LedgerRow) => REVERSIBLE.has(t.type) && !t.reversed;
 
 export type CustomerEvent = { at: string; action: string; by: string; reason: string | null };
 
@@ -132,6 +138,14 @@ const MESSAGES: Record<string, string> = {
   reset_failed: "Emailul nu a putut fi trimis acum (poate s-a cerut deja unul recent). Încearcă din nou peste câteva minute.",
   rotation_too_soon: "Codul a fost schimbat acum mai puțin de un minut. Încearcă din nou peste un minut.",
   invalid_range: "Alege un interval de cel mult un an, cu data de sfârșit după cea de început.",
+  invalid_reversal: "Scrie motivul anulării (3–300 de caractere).",
+  reason_required: "Scrie motivul anulării (3–300 de caractere).",
+  transaction_not_found: "Operația nu mai există. Reîncarcă pagina.",
+  not_reversible: "Doar ștampilele, bonusurile de înscriere și recompensele se pot anula. Corecțiile și expirările rămân așa.",
+  already_reversed: "Operația a fost deja anulată. Reîncarcă pagina.",
+  balance_would_be_negative:
+    "Nu se poate anula: clientul a folosit deja aceste ștampile pentru o recompensă, iar soldul ar deveni negativ. Anulează întâi recompensa.",
+  idempotency_key_reused: "Cererea s-a amestecat cu altă anulare. Reîncarcă pagina și încearcă din nou.",
 };
 
 export function adminMessage(code: string): string {

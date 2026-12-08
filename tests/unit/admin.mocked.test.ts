@@ -8,12 +8,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// the reversal list is a client component; only useRouter is replaced, redirect() stays real
+vi.mock("next/navigation", async (original) => ({ ...(await original<typeof import("next/navigation")>()), useRouter: () => ({ refresh: vi.fn() }) }));
 
 import { BarChart } from "@/components/admin/bar-chart";
 import { LifecycleCard } from "@/components/admin/ui";
+import { CustomerLedger } from "@/components/admin/customer-ledger";
 import { AnalyticsView } from "@/components/admin/views";
 import {
   provisionEmployee,
+  reverseTransaction,
   rotateCustomerQr,
   saveProgram,
   saveReward,
@@ -23,7 +27,7 @@ import {
   setRewardActive,
 } from "@/lib/admin-actions";
 import type { AdminProgram } from "@/lib/admin-view";
-import { adminMessage, bucharestDay, programSteps } from "@/lib/admin-view";
+import { adminMessage, bucharestDay, canReverse, programSteps } from "@/lib/admin-view";
 import { createClient } from "@/lib/supabase/server";
 
 const ID = "4b7c3a6e-1f2d-4c8b-9a0e-5d6f7a8b9c0d";
@@ -232,5 +236,86 @@ describe("customer status and QR rotation by the owner [mocked]", () => {
     expect(await rotateCustomerQr({ customerId: ID })).toMatchObject({ ok: false, message: expect.stringContaining("minut") });
     fakeSupabase({ cardId: null });
     expect(await rotateCustomerQr({ customerId: ID })).toMatchObject({ ok: false });
+  });
+});
+
+describe("transaction reversal by the owner [mocked]", () => {
+  const KEY = "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d";
+  const input = { transactionId: ID, reason: "Client greșit", key: KEY };
+
+  it("keeps staff and visitors out without calling the database", async () => {
+    for (const [opts, where] of [
+      [{ role: "staff" as const }, "/staff"],
+      [{ sub: null }, "/login"],
+    ] as const) {
+      const rpc = fakeSupabase(opts);
+      expect(await redirectedTo(() => reverseTransaction(input))).toBe(where);
+      expect(rpc).toEqual([]);
+    }
+  });
+
+  it("sends a refused or disabled owner (database not_authorized) to sign-in", async () => {
+    fakeSupabase({ rpcError: "not_authorized" });
+    expect(await redirectedTo(() => reverseTransaction(input))).toBe("/login");
+  });
+
+  it("validates before the database: real ids and a reason of 3-300 characters", async () => {
+    const rpc = fakeSupabase();
+    for (const bad of [
+      { ...input, transactionId: "x" },
+      { ...input, key: "x" },
+      { ...input, reason: "  " },
+      { ...input, reason: "ab" },
+      { ...input, reason: "a".repeat(301) },
+    ]) {
+      expect(await reverseTransaction(bad)).toMatchObject({ ok: false, message: expect.stringContaining("motiv") });
+    }
+    expect(rpc).toEqual([]);
+  });
+
+  it("calls reverse_stamp_transaction with the trimmed reason and the browser's idempotency key", async () => {
+    const rpc = fakeSupabase({ rpcData: { transaction_id: "t2", balance: 0, duplicate: false } });
+    expect(await reverseTransaction({ ...input, reason: "  Client greșit " })).toMatchObject({ ok: true, message: expect.stringContaining("anulată") });
+    expect(rpc).toEqual([["reverse_stamp_transaction", { p_transaction_id: ID, p_reason: "Client greșit", p_idempotency_key: KEY }]]);
+  });
+
+  it("treats a retry with the same key as the same success", async () => {
+    fakeSupabase({ rpcData: { transaction_id: "t2", balance: 0, duplicate: true } });
+    expect(await reverseTransaction(input)).toMatchObject({ ok: true });
+  });
+
+  it("explains every refusal of the database in Romanian", async () => {
+    for (const code of ["already_reversed", "not_reversible", "balance_would_be_negative", "transaction_not_found", "reason_required", "idempotency_key_reused"]) {
+      fakeSupabase({ rpcError: code });
+      const r = await reverseTransaction(input);
+      expect(r).toMatchObject({ ok: false });
+      expect(r.message).toBe(adminMessage(code));
+      expect(r.message).not.toBe(adminMessage("unknown_code"));
+    }
+  });
+});
+
+describe("customer ledger view", () => {
+  const tx = (type: string, reversed = false, id = `${type}-${reversed}`) =>
+    ({ id, at: "2026-12-08T10:00:00Z", type, delta: type === "redemption" || type === "expiry" || type === "reversal" ? -1 : 1, reason: null, employee: "Ana", reward: null, reversed });
+
+  it("allows a reversal only for stamps, signup bonuses and rewards that are not reversed yet", () => {
+    expect(["earn", "signup_bonus", "redemption"].map((t) => canReverse(tx(t)))).toEqual([true, true, true]);
+    expect(canReverse(tx("earn", true))).toBe(false);
+    expect(["reversal", "expiry"].map((t) => canReverse(tx(t)))).toEqual([false, false]);
+  });
+
+  it("shows Anulează on eligible rows only and Anulată on reversed ones", () => {
+    const html = renderToStaticMarkup(
+      createElement(CustomerLedger, {
+        transactions: [tx("earn"), tx("redemption"), tx("earn", true), tx("reversal"), tx("expiry"), tx("signup_bonus")],
+      }),
+    );
+    expect(html.match(/>Anulează</g)).toHaveLength(3);
+    expect(html.match(/>Anulată</g)).toHaveLength(1);
+  });
+
+  it("shows an empty state", () => {
+    expect(renderToStaticMarkup(createElement(CustomerLedger, { transactions: [] }))).toContain("Nicio operație");
   });
 });

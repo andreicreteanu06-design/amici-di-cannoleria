@@ -45,7 +45,7 @@ Sources: Supabase docs (rate limits, CAPTCHA, phone login, auth hooks, CLI), Ver
 
 ## 3. Apply the migrations
 
-Apply each file exactly once, in this order (100 → 1000). No extension is needed (`gen_random_uuid()` is built in).
+Apply each file exactly once, in this order (100 → 1100). No extension is needed (`gen_random_uuid()` is built in).
 
 | File | Adds |
 | --- | --- |
@@ -59,6 +59,7 @@ Apply each file exactly once, in this order (100 → 1000). No extension is need
 | `20261128000800_staff_dashboard.sql` | staff preview, phone lookup, recent operations |
 | `20261128000900_owner_dashboard.sql` | owner `admin_*` functions |
 | `20261208001000_pre_pilot.sql` | QR rotation repeat guard, owner block/unblock and customer history, `my_customer_status` |
+| `20261208001100_owner_reversal.sql` | transaction ids in the owner's customer profile (for reversals) |
 
 Choose **one** method per project (the SQL Editor does not record migration history, so the CLI would try to apply the files again):
 
@@ -180,7 +181,7 @@ Nothing turns an Auth account into staff automatically: an employee row is requi
 | `tests/integration/customer-otp.test.ts` | `SUPABASE_SECRET_KEY`, two test phones + codes | phone OTP as the browser does it, registration (idempotent), own card and QR only, no staff or owner functions, own status, change of own QR code only (repeat guard), consent and withdrawal, sign-out ends the session, hook refuses email/anonymous sign-up, two customers isolated | the two test-phone customers (consents are append-only); their QR codes change on each run |
 | `tests/integration/supabase-auth.test.ts` | `SUPABASE_SECRET_KEY` | staff and owner password sign-in, wrong password, anonymous denied, staff vs owner rights, disabled employee refused, no self-promotion, no direct writes | nothing (deletes its users) |
 | `tests/integration/owner-staff.test.ts` | `SUPABASE_SECRET_KEY` | program draft → rules → reward → approve and activate, staff kept out of owner functions, QR preview without token, two simultaneous stamps with one key, redemption and its log, disable/re-enable, employee linking, customer lookup without token, analytics for today, audit trail, owner QR change (old code refused, one a minute), block/unblock (reason, no stamps while blocked, balance kept, history), final cleanup check | "IT <run>" employees (disabled and banned), one test customer and its ledger; program left **paused** with test rules |
-| `tests/integration/hosted-schema.test.ts` | `SUPABASE_DB_URL` | section 4 on the real roles: function rights, `search_path`, owner, RLS and policies, table grants, QR column, hook grant; migrations 100 → 1000 present (and, if applied with the CLI, recorded in file order) | nothing (read-only session) |
+| `tests/integration/hosted-schema.test.ts` | `SUPABASE_DB_URL` | section 4 on the real roles: function rights, `search_path`, owner, RLS and policies, table grants, QR column, hook grant; migrations 100 → 1100 present (and, if applied with the CLI, recorded in file order) | nothing (read-only session) |
 | `tests/integration/password-recovery.test.ts` | `SUPABASE_SECRET_KEY` | staff recovery token (from the Admin API `generateLink`, no email sent) → session → new password; old password refused, token single-use, made-up token refused, disabled employee gets no staff rights | nothing (deletes its employee) |
 
 - [ ] amici-dev configured through section 9 (CAPTCHA off), migrations applied once.

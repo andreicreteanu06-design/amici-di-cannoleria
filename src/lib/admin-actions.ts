@@ -236,6 +236,24 @@ export async function rotateCustomerQr(input: z.input<typeof CustomerRef>): Prom
   return { ok: true, data: null, message: "Codul clientului a fost schimbat. Codul vechi nu mai funcționează." };
 }
 
+const ReversalInput = z.object({ transactionId: z.uuid(), reason: z.string().trim().min(3).max(300), key: z.uuid() });
+
+/**
+ * Reverses a stamp, signup bonus or reward with a reason. The database appends an opposite ledger row
+ * (the original stays), refuses a second reversal, a reversal of a reversal and a negative balance, and
+ * audits it. The browser keeps the same key until it gets an answer, so a retry or double click is one reversal.
+ */
+export async function reverseTransaction(input: z.input<typeof ReversalInput>): Promise<AdminResult> {
+  const parsed = ReversalInput.safeParse(input);
+  if (!parsed.success) return fail("invalid_reversal");
+  const supabase = await ownerClient();
+  const { transactionId, reason, key } = parsed.data;
+  const { error } = await supabase.rpc("reverse_stamp_transaction", { p_transaction_id: transactionId, p_reason: reason, p_idempotency_key: key });
+  if (error) return fail(error.message);
+  revalidatePath("/admin", "layout");
+  return { ok: true, data: null, message: "Operația a fost anulată. Soldul s-a recalculat din registru." };
+}
+
 const EmployeeRef = z.object({ employeeId: z.uuid() });
 
 /**

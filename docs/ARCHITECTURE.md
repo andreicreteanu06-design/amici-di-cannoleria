@@ -42,7 +42,7 @@ src/
     admin.ts, admin-actions.ts, admin-view.ts   Owner dashboard reads, actions, messages
     registration.ts, card-view.ts, qr-token.ts, ro.ts   Validation, card display, QR code parsing, Romanian plurals
 supabase/
-  migrations/                 SQL schema, RLS, functions (100 → 1000, see DATABASE.md)
+  migrations/                 SQL schema, RLS, functions (100 → 1100, see DATABASE.md)
   seed.sql                    Development-only data (draft program, no rules)
 public/                       brand/ logo, icons/ (provisional PWA icons), sw.js + offline.html
 tests/
@@ -111,6 +111,7 @@ Supabase (EU region): Postgres + Auth        (not yet created: the client's acco
 | 8B.3 | Hosted integration tests prepared for 8A, password recovery and migrations 100–1000 | done (not run on a real project) |
 | 8B.4 | CSP stage 1 and browser tests of the public pages (Playwright) | done |
 | 8B.5 | GitHub CI (local checks on every PR, hosted tests on demand), Dependabot, coverage script ([GITHUB.md](GITHUB.md)) | done (not run on GitHub: no remote yet) |
+| 8B.7 | Owner reverses a stamp or reward from the customer profile; `admin_customer_detail` returns transaction ids (1100) | done |
 | 8C | Real Supabase: project, migrations, Auth, SMS, hosted tests; CSP nonce (stage 2) | waiting for the client's account |
 | later | Wallet passes, notifications, AI modules | not started |
 
