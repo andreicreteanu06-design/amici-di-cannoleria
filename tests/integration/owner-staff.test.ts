@@ -4,9 +4,14 @@
  * disabling staff, linking an employee, customer lookup, analytics and the audit trail, all
  * through real PostgREST calls with real JWTs and the admin_* / ledger functions.
  *
+ * Also (Phase 8A): the owner changes a customer's QR code (old code refused, one change a minute) and
+ * blocks / unblocks the customer; staff are refused both.
+ *
  * Test setup uses the secret key only to create Auth users, employee rows and one customer card
- * (real customers register by phone: customer-otp.test.ts). Leaves rows behind (the ledger is
- * append-only) and ends with the program PAUSED, so run it only on a development project.
+ * (real customers register by phone: customer-otp.test.ts). All test data is labelled "IT <run>" and
+ * "it-<run>-…@example.test". Rows referenced by the append-only ledger cannot be deleted, so the last
+ * test leaves the program PAUSED and every test account disabled and banned; run it only on a
+ * development project.
  * Program values (5 stamps, reward at 1 stamp) are test fixtures, not commercial rules.
  */
 import { randomInt, randomUUID } from "node:crypto";
@@ -32,6 +37,7 @@ describeHosted("owner and staff operations", ["SUPABASE_SECRET_KEY"], () => {
   let staffId: string;
   let rewardId: string;
   let customerId: string;
+  let cardId: string;
   let qrToken: string;
   let phone: string;
 
@@ -61,17 +67,24 @@ describeHosted("owner and staff operations", ["SUPABASE_SECRET_KEY"], () => {
     const { data: customer, error } = await admin.from("customers").insert({ full_name: `IT client ${run}`, phone_e164: phone }).select("id").single();
     if (error) throw error;
     customerId = customer.id;
-    const { data: card, error: cardError } = await admin.from("loyalty_cards").insert({ customer_id: customerId }).select("qr_token").single();
+    const { data: card, error: cardError } = await admin.from("loyalty_cards").insert({ customer_id: customerId }).select("id, qr_token").single();
     if (cardError) throw cardError;
+    cardId = card.id;
     qrToken = card.qr_token;
   });
 
-  afterAll(async () => {
-    // Leave the program paused and the test accounts disabled; rows referenced by the ledger cannot be deleted.
+
+  /** Idempotent: program paused, every test account disabled and banned from signing in. */
+  async function cleanUp() {
     const p = owner && (await owner.rpc("admin_get_program")).data;
     if (p?.status === "active") await owner.rpc("admin_set_program_status", { p_action: "pause", p_expected_updated_at: p.updated_at });
-    for (const e of created) await admin?.from("employees").update({ status: "disabled" }).eq("id", e.employeeId);
-  });
+    for (const e of created) {
+      await admin?.from("employees").update({ status: "disabled" }).eq("id", e.employeeId);
+      await admin?.auth.admin.updateUserById(e.authUserId, { ban_duration: "876000h" });
+    }
+  }
+
+  afterAll(cleanUp); // also after a failure part-way
 
   it("lets the owner set the rules in draft, add a reward, then approve and activate", async () => {
     let p = await call<Program | null>(owner, "admin_get_program");
@@ -178,5 +191,48 @@ describeHosted("owner and staff operations", ["SUPABASE_SECRET_KEY"], () => {
     expect(data!.some((r) => r.action === "customer.viewed" && r.target_id === customerId)).toBe(true);
     expect(data!.some((r) => r.action === "program.approved")).toBe(true);
     expect((await staff.from("audit_logs").select("id")).data).toEqual([]);
+  });
+
+  it("lets the owner change the customer's QR code once a minute; the old code stops working at once", async () => {
+    expect((await staff.rpc("rotate_card_qr_token", { p_card_id: cardId })).error?.message).toMatch(/not_authorized/);
+    await call(owner, "rotate_card_qr_token", { p_card_id: cardId });
+    expect((await staff.rpc("staff_card_preview", { p_qr_token: qrToken })).error?.message).toMatch(/card_not_found/);
+    expect((await owner.rpc("rotate_card_qr_token", { p_card_id: cardId })).error?.message).toMatch(/rotation_too_soon/);
+    const { data } = await admin.from("loyalty_cards").select("qr_token").eq("id", cardId).single();
+    expect(data!.qr_token).not.toBe(qrToken);
+    qrToken = data!.qr_token;
+    await call(staff, "staff_card_preview", { p_qr_token: qrToken });
+  });
+
+  it("blocks and unblocks the customer: owner only, a reason to block, no stamps while blocked, balance kept", async () => {
+    expect((await staff.rpc("admin_set_customer_status", { p_customer_id: customerId, p_status: "blocked", p_reason: "test" })).error?.message).toMatch(/not_authorized/);
+    expect((await owner.rpc("admin_set_customer_status", { p_customer_id: customerId, p_status: "blocked", p_reason: " " })).error?.message).toMatch(/invalid_status_change/);
+    const before = await call<{ card: { balance: number } }>(owner, "admin_customer_detail", { p_customer_id: customerId });
+
+    await call(owner, "admin_set_customer_status", { p_customer_id: customerId, p_status: "blocked", p_reason: `IT ${run}` });
+    expect((await staff.rpc("award_stamp", { p_qr_token: qrToken, p_idempotency_key: randomUUID() })).error?.message).toMatch(/customer_not_active/);
+    expect((await staff.rpc("staff_card_preview", { p_qr_token: qrToken })).error?.message).toMatch(/customer_not_active/);
+    const blocked = await call<{ customer: { status: string }; card: { balance: number } }>(owner, "admin_customer_detail", { p_customer_id: customerId });
+    expect(blocked).toMatchObject({ customer: { status: "blocked" }, card: { balance: before.card.balance } });
+
+    await call(owner, "admin_set_customer_status", { p_customer_id: customerId, p_status: "active", p_reason: null });
+    const again = await call<{ balance: number }>(staff, "award_stamp", { p_qr_token: qrToken, p_idempotency_key: randomUUID() });
+    expect(again.balance).toBe(before.card.balance + 1);
+
+    const events = await call<{ action: string; by: string; reason: string | null }[]>(owner, "admin_customer_events", { p_customer_id: customerId });
+    expect(events.map((e) => e.action)).toEqual(["customer.unblocked", "customer.blocked", "card.qr_rotated"]);
+    expect(events[1]).toMatchObject({ by: expect.stringContaining("IT admin"), reason: `IT ${run}` });
+    expect(JSON.stringify(events)).not.toContain(qrToken);
+    expect((await staff.rpc("admin_customer_events", { p_customer_id: customerId })).error?.message).toMatch(/not_authorized/);
+  });
+
+  it("cleans up: program paused, test accounts disabled and unable to sign in", async () => {
+    await cleanUp();
+    const { data: emps } = await admin.from("employees").select("status").in("id", created.map((e) => e.employeeId));
+    expect(emps!.every((e) => e.status === "disabled")).toBe(true);
+    const { data: program } = await admin.from("loyalty_programs").select("status").neq("status", "draft");
+    expect(program!.every((p) => p.status === "paused")).toBe(true);
+    const { data: users } = await admin.auth.admin.getUserById(created[0].authUserId);
+    expect(users.user?.banned_until).toBeTruthy();
   });
 });

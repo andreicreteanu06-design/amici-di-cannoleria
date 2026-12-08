@@ -129,4 +129,43 @@ describeHosted("customer phone OTP and RLS", ["SUPABASE_SECRET_KEY", "SUPABASE_T
     expect((await b.from("stamp_transactions").select("id").eq("card_id", regA.card_id)).data).toEqual([]);
     expect((await a.from("customers").select("id").eq("id", regB.customer_id)).data).toEqual([]);
   });
+
+  it("keeps a customer out of every staff and owner function", async () => {
+    const client = await signInWithPhone(env.SUPABASE_TEST_PHONE!, env.SUPABASE_TEST_OTP!);
+    const { customer_id } = await registerCustomer(client);
+    for (const [fn, args] of [
+      ["staff_card_preview", { p_qr_token: "0".repeat(64) }],
+      ["staff_find_customer", { p_phone: env.SUPABASE_TEST_PHONE_2 }],
+      ["staff_recent_operations", { p_limit: 5 }],
+      ["admin_overview", {}],
+      ["admin_set_customer_status", { p_customer_id: customer_id, p_status: "blocked", p_reason: "test" }],
+    ] as const) {
+      expect((await client.rpc(fn, args)).error?.message, fn).toMatch(/not_authorized/);
+    }
+    expect((await client.rpc("my_customer_status")).data).toBe("active");
+  });
+
+  it("lets a customer change only their own QR code", async () => {
+    const a = await signInWithPhone(env.SUPABASE_TEST_PHONE!, env.SUPABASE_TEST_OTP!);
+    const b = await signInWithPhone(env.SUPABASE_TEST_PHONE_2!, env.SUPABASE_TEST_OTP_2!);
+    const regA = await registerCustomer(a);
+    const regB = await registerCustomer(b);
+    expect((await a.rpc("rotate_card_qr_token", { p_card_id: regB.card_id })).error?.message).toMatch(/not_authorized/);
+
+    const before = (await myCard(a)).card!.qr_token;
+    const own = await a.rpc("rotate_card_qr_token", { p_card_id: regA.card_id });
+    // The same test customer is reused across runs: a run less than a minute ago leaves the repeat guard on.
+    if (own.error) {
+      expect(own.error.message).toMatch(/rotation_too_soon/);
+    } else {
+      expect((await myCard(a)).card!.qr_token).not.toBe(before);
+      expect((await a.rpc("rotate_card_qr_token", { p_card_id: regA.card_id })).error?.message).toMatch(/rotation_too_soon/);
+    }
+  });
+
+  it("ends the session on sign-out", async () => {
+    const client = await signInWithPhone(env.SUPABASE_TEST_PHONE!, env.SUPABASE_TEST_OTP!);
+    expect((await client.auth.signOut()).error).toBeNull();
+    expect((await client.rpc("get_my_card")).error?.message).toMatch(/permission denied/);
+  });
 });

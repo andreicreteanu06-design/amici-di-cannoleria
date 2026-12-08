@@ -6,7 +6,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { executableByPublic, extraTableGrants, functionSettings, policies, POLICIES, readableCardColumns } from "./catalog";
+import { ALL_MIGRATIONS_APPLIED, executableByPublic, migrationMarkers, extraTableGrants, functionSettings, policies, POLICIES, readableCardColumns } from "./catalog";
 import { asUser, createEmployee, createPhoneUser, createRegisteredCustomer, freshDb, type Db } from "./helpers";
 
 let db: Db;
@@ -29,6 +29,10 @@ describe("migration files", () => {
 });
 
 describe("privileges after all migrations", () => {
+  it("contain every migration 100 → 1000 (the marker check the hosted test reuses)", async () => {
+    expect(await migrationMarkers(q())).toEqual(ALL_MIGRATIONS_APPLIED);
+  });
+
   it("grant EXECUTE to PUBLIC on no function in public or private", async () => {
     expect(await executableByPublic(q())).toEqual([]);
   });

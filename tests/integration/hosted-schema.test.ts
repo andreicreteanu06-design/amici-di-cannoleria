@@ -5,6 +5,8 @@
  * read-only). Needs SUPABASE_DB_URL: the development project's Postgres connection string
  * (Project Settings > Database > Connection string, session pooler). Test machines only.
  */
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { Pool } from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
@@ -13,6 +15,8 @@ import {
   executableByPublic,
   extraTableGrants,
   functionSettings,
+  migrationMarkers,
+  ALL_MIGRATIONS_APPLIED,
   policies,
   POLICIES,
   readableCardColumns,
@@ -72,5 +76,17 @@ describeHosted("database security shape after the migrations", ["SUPABASE_DB_URL
           and has_function_privilege(r.rolname, 'private.hook_before_user_created(jsonb)', 'execute') order by 1`,
     );
     expect(rows.map((r) => r.rolname)).toEqual(["supabase_auth_admin"]);
+  });
+
+  it("has migrations 100 → 1000 applied, in file order where the Supabase CLI recorded them", async () => {
+    const local = readdirSync(join(process.cwd(), "supabase", "migrations")).filter((f) => f.endsWith(".sql")).map((f) => f.slice(0, 14)).sort();
+    const { rows: history } = await q("select to_regclass('supabase_migrations.schema_migrations') is not null as present");
+    if (history[0].present) {
+      // Applied with `supabase db push`: the recorded versions are exactly the local files, in order.
+      const { rows } = await q("select version from supabase_migrations.schema_migrations order by version");
+      expect(rows.map((r) => String(r.version))).toEqual(local);
+    }
+    // Applied either way: one object only each migration creates or changes (same check as tests/db/migrations.test.ts).
+    expect(await migrationMarkers(q)).toEqual(ALL_MIGRATIONS_APPLIED);
   });
 });

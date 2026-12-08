@@ -125,3 +125,21 @@ export async function tablesWithoutRls(q: Query): Promise<string[]> {
   );
   return names(rows, "relname");
 }
+
+/** One object only each migration 100 → 1000 creates or changes; all true once every file was applied. */
+export const ALL_MIGRATIONS_APPLIED = { m100: true, m200: true, m300: true, m400: true, m500: true, m600: true, m700: true, m800: true, m900: true, m1000: true };
+
+export async function migrationMarkers(q: Query) {
+  const { rows } = await q(`select
+      to_regclass('public.audit_logs') is not null as m100,
+      to_regprocedure('public.award_stamp(text, uuid, numeric, text)') is not null as m200,
+      to_regprocedure('private.is_admin()') is not null as m300,
+      to_regprocedure('public.register_customer(text, text, boolean, text, text, boolean, text)') is not null as m400,
+      to_regprocedure('private.hook_before_user_created(jsonb)') is not null as m500,
+      to_regclass('private.consent_text_versions') is not null and to_regclass('private.staff_signup_allowlist') is null as m600,
+      exists (select 1 from pg_trigger where tgname = 'employees_check_auth_user') as m700,
+      to_regprocedure('public.staff_card_preview(text)') is not null as m800,
+      to_regprocedure('public.admin_overview()') is not null as m900,
+      coalesce((select prosrc like '%rotation_too_soon%' from pg_proc where oid = to_regprocedure('public.rotate_card_qr_token(uuid)')), false) as m1000`);
+  return rows[0];
+}
