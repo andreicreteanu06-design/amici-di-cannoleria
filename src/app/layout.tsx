@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque } from "next/font/google";
+import { connection } from "next/server";
 import { ServiceWorker } from "@/components/service-worker";
 import "./globals.css";
 
@@ -16,7 +17,9 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#ffffff", viewportFit: "cover" };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // Every page renders per request, so Next.js can put the request's CSP nonce on its scripts (src/proxy.ts).
+  await connection();
   return (
     <html lang="ro" className={`h-full antialiased ${display.variable}`}>
       <body className="min-h-full flex flex-col">

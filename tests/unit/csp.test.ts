@@ -1,6 +1,6 @@
 /** Unit tests for the Content-Security-Policy builder used by next.config.ts. */
 import { describe, expect, it } from "vitest";
-import { buildCsp, inlineStyleHashes } from "@/lib/csp";
+import { buildCsp, createNonce, inlineStyleHashes } from "@/lib/csp";
 
 const directive = (csp: string, name: string) => csp.split(";").map((d) => d.trim()).find((d) => d.startsWith(`${name} `) || d === name);
 
@@ -43,5 +43,29 @@ describe("Content-Security-Policy", () => {
     for (const bad of ["http://abcdefgh.supabase.co", "not a url", "https://x.supabase.co; script-src *", "javascript:alert(1)"]) {
       expect(directive(buildCsp({ dev: false, supabaseUrl: bad }), "connect-src"), bad).toBe("connect-src 'self'");
     }
+  });
+
+  it("gives pages a nonce policy with strict-dynamic and no 'unsafe-inline' scripts (stage 2)", () => {
+    const prod = directive(buildCsp({ dev: false, supabaseUrl: undefined, nonce: "QUJDRA==" }), "script-src");
+    expect(prod).toBe("script-src 'self' 'nonce-QUJDRA==' 'strict-dynamic'");
+    const dev = directive(buildCsp({ dev: true, supabaseUrl: undefined, nonce: "QUJDRA==" }), "script-src");
+    expect(dev).toBe("script-src 'self' 'nonce-QUJDRA==' 'strict-dynamic' 'unsafe-eval'");
+  });
+
+  it("allows no inline script at all in the policy for static files", () => {
+    expect(directive(buildCsp({ dev: false, supabaseUrl: undefined }), "script-src")).toBe("script-src 'self'");
+  });
+
+  it("refuses a nonce that is not plain base64 (no way to inject directives)", () => {
+    for (const bad of ["", "abc'; script-src *", "a b", "x;y"]) {
+      expect(() => buildCsp({ dev: false, supabaseUrl: undefined, nonce: bad }), bad).toThrow();
+    }
+  });
+
+  it("creates a fresh base64 nonce of 128 random bits for every request", () => {
+    const a = createNonce();
+    const b = createNonce();
+    expect(a).toMatch(/^[A-Za-z0-9+/]{22}==$/);
+    expect(a).not.toBe(b);
   });
 });

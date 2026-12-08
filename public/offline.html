@@ -15,18 +15,19 @@
       main { max-width: 26rem; display: flex; flex-direction: column; gap: 16px; }
       h1 { margin: 0; font-size: 2rem; line-height: 1.1; letter-spacing: -0.02em; }
       p { margin: 0; color: rgb(45 45 45 / 0.72); }
-      button {
-        align-self: flex-start; min-height: 56px; padding: 0 24px; border: 0; border-radius: 14px;
-        background: #2d2d2d; color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+      .retry {
+        align-self: flex-start; display: inline-flex; align-items: center; min-height: 56px; padding: 0 24px; border-radius: 14px;
+        background: #2d2d2d; color: #fff; font-weight: 600; text-decoration: none;
       }
-      button:focus-visible { outline: 2px solid #2d2d2d; outline-offset: 3px; }
+      .retry:focus-visible { outline: 2px solid #2d2d2d; outline-offset: 3px; }
     </style>
   </head>
   <body>
     <main>
       <h1>Nu ai conexiune la internet</h1>
       <p>Cardul și ștampilele se încarcă de pe server, deci ai nevoie de internet. Când revine conexiunea, încearcă din nou.</p>
-      <button type="button" onclick="location.reload()">Încearcă din nou</button>
+      <!-- A link to the current address reloads it without any script (the CSP allows none here). -->
+      <a class="retry" href="">Încearcă din nou</a>
     </main>
   </body>
 </html>

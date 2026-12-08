@@ -77,7 +77,7 @@ docs/                         This file and AUTH, CUSTOMER, STAFF, ADMIN, DATABA
 | SMS codes sent from the browser, so Supabase rate limits and CAPTCHA see each visitor | `lib/phone-otp.ts` |
 | Server Actions re-check the session and role before any call; pages use guards; the proxy is only optimistic | `lib/*-actions.ts`, `lib/auth.ts`, `lib/customer.ts` |
 | Security headers (nosniff, frame DENY, referrer policy, camera self only); service worker caches only the offline page | `next.config.ts`, `public/sw.js` |
-| Content-Security-Policy, stage 1 (enforced): everything from this site only; `connect-src` adds only the Supabase origin from `NEXT_PUBLIC_SUPABASE_URL` (https origin, read at build time); no `object`, no framing, forms and `<base>` to this site only; `'unsafe-eval'` and inline `<style>` in development only; in production the one inline `<style>` of `public/offline.html` is allowed by its sha256 hash, computed from the file at build time. Scripts keep `'unsafe-inline'` (Next writes inline bootstrap scripts) until stage 2: a per-request nonce, which makes every page dynamic, planned with 8C. Zod runs `jitless` in the browser so it never probes `eval` | `lib/csp.ts` (`tests/unit/csp.test.ts`), `instrumentation-client.ts`, `tests/e2e/public.spec.ts` |
+| Content-Security-Policy, stage 2 (enforced). **Pages** (`proxy.ts`): a new 128-bit nonce per request; `script-src 'self' 'nonce-…' 'strict-dynamic'`, no `'unsafe-inline'` scripts, so an injected script without the nonce never runs; Next.js reads the nonce from the request's CSP header and puts it on its own scripts; every page renders per request (root layout `connection()`, `cacheComponents` off) and is sent `Cache-Control: private, no-store`, so a nonce is never reused. **Static files** (`next.config.ts`): no inline script at all; the one inline `<style>` of `public/offline.html` is allowed by its sha256 hash (computed from the file at build time), and its retry control is a plain link. Both: everything from this site only; `connect-src` adds only the Supabase origin from `NEXT_PUBLIC_SUPABASE_URL` (https origin); no `object`, no framing, forms and `<base>` to this site only; `'unsafe-eval'` and inline `<style>` in development only. Zod runs `jitless` in the browser so it never probes `eval` | `lib/csp.ts` (`tests/unit/csp.test.ts`), `proxy.ts` (`tests/unit/auth.mocked.test.ts`), `instrumentation-client.ts`, `tests/e2e/public.spec.ts` |
 
 ## Request flow
 
@@ -112,7 +112,8 @@ Supabase (EU region): Postgres + Auth        (not yet created: the client's acco
 | 8B.4 | CSP stage 1 and browser tests of the public pages (Playwright) | done |
 | 8B.5 | GitHub CI (local checks on every PR, hosted tests on demand), Dependabot, coverage script ([GITHUB.md](GITHUB.md)) | done (not run on GitHub: no remote yet) |
 | 8B.7 | Owner reverses a stamp or reward from the customer profile; `admin_customer_detail` returns transaction ids (1100) | done |
-| 8C | Real Supabase: project, migrations, Auth, SMS, hosted tests; CSP nonce (stage 2) | waiting for the client's account |
+| 8C | CSP stage 2: per-request nonce and `strict-dynamic` on every page; `cacheComponents` turned off (its prerendered shells cannot carry a nonce) | done |
+| next | Real Supabase: project, migrations, Auth, SMS, hosted tests | waiting for the client's account |
 | later | Wallet passes, notifications, AI modules | not started |
 
 All of the above is verified locally (PostgreSQL tests, mocked Supabase, browser checks), not on a real Supabase project.
@@ -120,4 +121,4 @@ All of the above is verified locally (PostgreSQL tests, mocked Supabase, browser
 ## Notes
 
 - Next.js 16 uses Turbopack for builds; read the bundled docs in `node_modules/next/dist/docs/` before using framework APIs (see AGENTS.md).
-- `cacheComponents` is enabled. Code that reads cookies or request data sits inside `<Suspense>` or calls `await connection()`.
+- `cacheComponents` is **off** since phase 8C: Next.js 16 documents Partial Prerendering (which `cacheComponents` turns on) as incompatible with a nonce CSP, and a test build confirmed it (static shells without the request nonce, Next.js scripts blocked). The root layout calls `await connection()`, so every page renders per request; `use cache` is not available. Turning `cacheComponents` back on breaks the page CSP: `tests/e2e/public.spec.ts` checks that every script carries the request nonce.

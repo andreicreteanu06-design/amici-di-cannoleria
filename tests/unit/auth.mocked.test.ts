@@ -182,4 +182,19 @@ describe("proxy (optimistic redirect + session refresh) [mocked]", () => {
     fakeSupabase({ sub: "user-1" });
     expect((await proxy(request("/admin"))).headers.get("location")).toBeNull();
   });
+
+  it("puts a fresh nonce policy on pages and redirects, the same one Next.js reads from the request", async () => {
+    const seen: string[] = [];
+    for (const [sub, path] of [["user-1", "/admin"], [undefined, "/admin"], [undefined, "/"]] as const) {
+      fakeSupabase({ sub });
+      const req = request(path);
+      const response = await proxy(req);
+      const csp = response.headers.get("content-security-policy") ?? "";
+      expect(csp, path).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/]+=*' 'strict-dynamic'/);
+      expect(csp, path).toContain("connect-src 'self' https://example.supabase.co");
+      expect(req.headers.get("content-security-policy"), path).toBe(csp);
+      seen.push(csp);
+    }
+    expect(new Set(seen).size).toBe(seen.length);
+  });
 });

@@ -8,7 +8,8 @@ const offlineStyleHashes = inlineStyleHashes(readFileSync(join(process.cwd(), "p
 
 const nextConfig: NextConfig = {
   /* config options here */
-  cacheComponents: true,
+  // cacheComponents stays off (phase 8C): a CSP nonce needs every page rendered per request, and
+  // cacheComponents prerenders static shells (Partial Prerendering) whose scripts cannot carry it.
   async headers() {
     return [
       {
@@ -39,7 +40,6 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {

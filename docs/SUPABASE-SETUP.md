@@ -160,7 +160,7 @@ Kept on the server: staff and owner password sign-in (`src/lib/auth-actions.ts`)
 - [ ] Test the widgets with CAPTCHA still off.
 - [ ] Then Authentication → Bot and Abuse Protection → **Enable CAPTCHA protection**, provider, secret, save. Check sign-up, sign-in by code and staff login again.
 - [ ] Integration tests need CAPTCHA off on amici-dev, or the provider's test keys.
-- [ ] The widget loads a script and a frame from the provider, which the Content-Security-Policy blocks today (`src/lib/csp.ts` allows only this site and the Supabase origin). Add exactly the hosts the provider documents for `script-src`, `frame-src` and `connect-src`, then run `npm run test:e2e`; it fails on any CSP violation.
+- [ ] The widget loads a script and a frame from the provider, which the Content-Security-Policy blocks today (`src/lib/csp.ts` allows only this site and the Supabase origin). Pages use `'strict-dynamic'`, so a host allowlist in `script-src` is **ignored** for scripts: load the provider's script with `next/script` and the request nonce (read it from the `content-security-policy` request header in a Server Component), and add the provider's hosts only to `frame-src` and `connect-src` as documented. Then run `npm run test:e2e`; it fails on any CSP violation.
 
 ## 9. Owner and employee accounts
 
@@ -197,7 +197,7 @@ Nothing turns an Auth account into staff automatically: an employee row is requi
 - [ ] Create amici-prod only after section 10 passes on amici-dev. Repeat sections 3–9 on it (no test phone numbers, no test data, no `seed.sql`).
 - [ ] Vercel Production environment: only the two `NEXT_PUBLIC_` variables of amici-prod. No secret key, no database URL. Preview environment keeps amici-dev.
 - [ ] Vercel region `fra1`, same as the database.
-- [ ] Content-Security-Policy: `connect-src` gets the Supabase origin from `NEXT_PUBLIC_SUPABASE_URL` **at build time**, so set the variable before the build (a change needs a redeploy). After deploy, check the response header names the amici-prod origin, and sign in once by SMS and once as staff with the browser console open: no CSP errors. Same check on amici-dev during section 10.
+- [ ] Content-Security-Policy: `connect-src` gets the Supabase origin from `NEXT_PUBLIC_SUPABASE_URL`, which Next.js writes into the build (proxy and `next.config.ts`), so set the variable before the build (a change needs a redeploy). Pages are rendered per request (CSP nonce), so check the Vercel function usage after launch. After deploy, check the response header names the amici-prod origin, and sign in once by SMS and once as staff with the browser console open: no CSP errors. Same check on amici-dev during section 10.
 - [ ] Site URL = production domain. CAPTCHA on (section 8) before announcing sign-up publicly.
 - [ ] Backups per the chosen plan; check that a restore is possible before launch.
 - [ ] Keys: if a secret key ever leaks, create a new one in API Keys and revoke the old; the app is unaffected (it does not use it).

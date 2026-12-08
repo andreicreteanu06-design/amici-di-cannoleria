@@ -37,6 +37,34 @@ test("every public page sends the production CSP and loads without a CSP violati
   expect(await violations()).toEqual([]);
 });
 
+test("every page gets its own nonce: header and every script tag agree, and it changes per request", async ({ request }) => {
+  const nonces: string[] = [];
+  for (const path of ["/", "/inscriere", "/login", "/", "/termeni"]) {
+    const response = await request.get(path);
+    const csp = response.headers()["content-security-policy"] ?? "";
+    const scriptSrc = csp.split(";").map((d) => d.trim()).find((d) => d.startsWith("script-src ")) ?? "";
+    const nonce = scriptSrc.match(/'nonce-([A-Za-z0-9+/=]+)'/)?.[1];
+    expect(nonce, path).toBeTruthy();
+    expect(scriptSrc, path).toContain("'strict-dynamic'");
+    expect(scriptSrc, path).not.toContain("'unsafe-inline'");
+    const html = await response.text();
+    const scripts = html.match(/<script\b[^>]*>/g) ?? [];
+    expect(scripts.length, path).toBeGreaterThan(0);
+    for (const tag of scripts) expect(tag, path).toContain(`nonce="${nonce}"`);
+    nonces.push(nonce!);
+  }
+  expect(new Set(nonces).size).toBe(nonces.length);
+});
+
+test("static files keep the static policy: no nonce, no inline scripts, the offline page's style by hash", async ({ request }) => {
+  const offline = (await request.get("/offline.html")).headers()["content-security-policy"] ?? "";
+  expect(offline).toMatch(/style-src 'self' 'sha256-[A-Za-z0-9+/=]+'/);
+  expect(offline).toContain("script-src 'self';");
+  expect(offline).not.toContain("nonce-");
+  const sw = (await request.get("/sw.js")).headers()["content-security-policy"];
+  expect(sw).toBe("default-src 'self'; script-src 'self'");
+});
+
 test("the landing page offers sign-up and sign-in, and no link to staff or owner pages", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Cannoleria Titulescu");
@@ -115,6 +143,11 @@ test("the offline page renders with its own inline style under the production CS
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nu ai conexiune la internet");
   // the page's <style> centres the content with a grid; blocked styles leave display: block
   expect(await page.evaluate(() => getComputedStyle(document.body).display)).toBe("grid");
+  // "Încearcă din nou" reloads without script: a link to the current address, no inline handler
+  const retry = page.getByRole("link", { name: "Încearcă din nou" });
+  await expect(retry).toHaveAttribute("href", "");
+  await retry.click();
+  await expect(page).toHaveURL(/\/offline\.html$/);
   expect(await violations()).toEqual([]);
 });
 
