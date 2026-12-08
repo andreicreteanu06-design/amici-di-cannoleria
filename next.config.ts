@@ -1,4 +1,10 @@
 import type { NextConfig } from "next";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { buildCsp, inlineStyleHashes } from "./src/lib/csp";
+
+// public/offline.html carries its own <style> (it must work from the service worker cache alone)
+const offlineStyleHashes = inlineStyleHashes(readFileSync(join(process.cwd(), "public", "offline.html"), "utf8"));
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -8,6 +14,14 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: [
+          {
+            key: "Content-Security-Policy",
+            value: buildCsp({
+              dev: process.env.NODE_ENV !== "production",
+              supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+              styleHashes: offlineStyleHashes,
+            }),
+          },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

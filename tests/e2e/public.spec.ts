@@ -1,0 +1,128 @@
+/**
+ * E2E (real Chromium, local production build, no Supabase): public pages, the Content-Security-Policy,
+ * client-side validation, the installable-app files and phone-width layout. Signed-in pages are not
+ * tested here: there is no Supabase project and no session is faked.
+ */
+import { expect, type Page, test } from "@playwright/test";
+
+/** Collects CSP violations (DOM events and console reports) for the page's lifetime. */
+async function watchCsp(page: Page) {
+  const reports: string[] = [];
+  page.on("console", (m) => {
+    if (/Content[- ]Security[- ]Policy/i.test(m.text())) reports.push(m.text());
+  });
+  await page.addInitScript(() => {
+    (window as unknown as { __csp: string[] }).__csp = [];
+    document.addEventListener("securitypolicyviolation", (e) =>
+      (window as unknown as { __csp: string[] }).__csp.push(`${e.violatedDirective} ${e.blockedURI}`),
+    );
+  });
+  return async () => [...reports, ...(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp))];
+}
+
+const PUBLIC_PAGES = ["/", "/inscriere", "/card/intrare", "/login", "/login/resetare", "/termeni", "/confidentialitate"];
+
+test("every public page sends the production CSP and loads without a CSP violation", async ({ page }) => {
+  const violations = await watchCsp(page);
+  for (const path of PUBLIC_PAGES) {
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBe(200);
+    const csp = response?.headers()["content-security-policy"] ?? "";
+    expect(csp, path).toContain("default-src 'self'");
+    expect(csp, path).toContain("frame-ancestors 'none'");
+    expect(csp, path).toContain("object-src 'none'");
+    expect(csp, path).not.toContain("unsafe-eval");
+    await page.waitForLoadState("networkidle");
+  }
+  expect(await violations()).toEqual([]);
+});
+
+test("the landing page offers sign-up and sign-in, and no link to staff or owner pages", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Cannoleria Titulescu");
+  const links = await page.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  expect(links).toContain("/inscriere");
+  expect(links).toContain("/card/intrare");
+  expect(links.some((h) => h?.startsWith("/staff") || h?.startsWith("/admin"))).toBe(false);
+  await page.getByRole("link", { name: "Înscrie-te" }).click();
+  await expect(page).toHaveURL(/\/inscriere$/);
+});
+
+test("sign-up validates in the browser first, then reports that the code could not be sent (no Supabase here)", async ({ page }) => {
+  const violations = await watchCsp(page);
+  await page.goto("/inscriere");
+  await page.getByRole("button", { name: "Primește codul prin SMS" }).click();
+  await expect(page.getByText("Scrie-ți numele.")).toBeVisible();
+  await expect(page.getByText("Introdu un număr de mobil valid, de exemplu 0722 123 456.")).toBeVisible();
+  await expect(page.getByText("Pentru a te înscrie trebuie să accepți termenii programului și nota de informare.")).toBeVisible();
+
+  await page.getByLabel("Nume").fill("Test Local");
+  await page.getByLabel("Număr de mobil").fill("0700 000 001");
+  await page.locator('input[name="terms"]').check();
+  await page.getByRole("button", { name: "Primește codul prin SMS" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Nu am putut trimite codul acum" })).toBeVisible();
+  expect(await violations()).toEqual([]);
+});
+
+test("customer sign-in rejects a malformed number before anything is sent", async ({ page }) => {
+  await page.goto("/card/intrare");
+  await page.getByLabel("Număr de mobil").fill("123");
+  await page.getByRole("button", { name: "Primește codul prin SMS" }).click();
+  await expect(page.getByText("Introdu un număr de mobil valid, de exemplu 0722 123 456.")).toBeVisible();
+});
+
+test("staff sign-in shows the expired-link message and leads to the password reset form", async ({ page }) => {
+  await page.goto("/login?eroare=link");
+  await expect(page.getByRole("alert").filter({ hasText: "Linkul pentru parolă nouă nu mai este valabil" })).toBeVisible();
+  await page.getByRole("link", { name: "Ai uitat parola?" }).click();
+  await expect(page).toHaveURL(/\/login\/resetare$/);
+  await expect(page.getByLabel("Emailul contului")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Trimite linkul" })).toBeVisible();
+});
+
+test("legal pages show their title and text version, still marked as placeholders", async ({ page }) => {
+  for (const [path, title] of [
+    ["/termeni", "Termenii programului"],
+    ["/confidentialitate", "Nota de informare"],
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(title);
+    await expect(page.getByText(/Versiunea /)).toBeVisible();
+    await expect(page.getByText(/DE COMPLETAT/)).toBeVisible();
+  }
+});
+
+test("installable app: manifest, favicon, offline page, and a service worker that caches only the offline page", async ({ page, request }) => {
+  const manifest = await (await request.get("/manifest.webmanifest")).json();
+  expect(manifest).toMatchObject({ start_url: "/card", display: "standalone" });
+  const icon = await request.get("/icon.png");
+  expect(icon.headers()["content-type"]).toBe("image/png");
+  expect(await (await request.get("/offline.html")).text()).toContain("Nu ai conexiune la internet");
+
+  await page.goto("/");
+  const cached = await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    const keys = await caches.keys();
+    return Promise.all(keys.map(async (k) => (await (await caches.open(k)).keys()).map((r) => new URL(r.url).pathname)));
+  });
+  expect(cached.flat()).toEqual(["/offline.html"]);
+});
+
+test("the offline page renders with its own inline style under the production CSP", async ({ page }) => {
+  const violations = await watchCsp(page);
+  const response = await page.goto("/offline.html");
+  expect(response?.headers()["content-security-policy"]).toContain("default-src 'self'");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nu ai conexiune la internet");
+  // the page's <style> centres the content with a grid; blocked styles leave display: block
+  expect(await page.evaluate(() => getComputedStyle(document.body).display)).toBe("grid");
+  expect(await violations()).toEqual([]);
+});
+
+test("public pages fit a 320px phone without horizontal scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const path of ["/", "/inscriere", "/card/intrare", "/login", "/login/resetare"]) {
+    await page.goto(path);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, path).toBe(0);
+  }
+});

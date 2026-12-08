@@ -44,6 +44,7 @@ The app itself uses only the two public variables; the secret key and the other 
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript check, no output |
 | `npm test` | Unit, mocked-Supabase and database tests on a throwaway local PostgreSQL 17 (no Docker, no Supabase account needed); the hosted suites show as skipped |
+| `npm run test:e2e` | Production build, then Chromium tests of the public pages (`tests/e2e`): CSP header and zero CSP violations, client-side form errors, legal pages, manifest and service worker, 320px layout. No Supabase and no faked session. Needs `npx playwright install chromium` once (set `PLAYWRIGHT_BROWSERS_PATH` to keep the browser off a full system drive) |
 | `npm run test:integration` | Real Supabase tests against the development project; fails, naming what is missing, until `.env.local` is filled ([docs/SUPABASE-SETUP.md](docs/SUPABASE-SETUP.md#10-integration-tests-against-amici-dev)) |
 
 ## Routes

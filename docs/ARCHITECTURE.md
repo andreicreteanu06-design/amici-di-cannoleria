@@ -77,6 +77,7 @@ docs/                         This file and AUTH, CUSTOMER, STAFF, ADMIN, DATABA
 | SMS codes sent from the browser, so Supabase rate limits and CAPTCHA see each visitor | `lib/phone-otp.ts` |
 | Server Actions re-check the session and role before any call; pages use guards; the proxy is only optimistic | `lib/*-actions.ts`, `lib/auth.ts`, `lib/customer.ts` |
 | Security headers (nosniff, frame DENY, referrer policy, camera self only); service worker caches only the offline page | `next.config.ts`, `public/sw.js` |
+| Content-Security-Policy, stage 1 (enforced): everything from this site only; `connect-src` adds only the Supabase origin from `NEXT_PUBLIC_SUPABASE_URL` (https origin, read at build time); no `object`, no framing, forms and `<base>` to this site only; `'unsafe-eval'` and inline `<style>` in development only; in production the one inline `<style>` of `public/offline.html` is allowed by its sha256 hash, computed from the file at build time. Scripts keep `'unsafe-inline'` (Next writes inline bootstrap scripts) until stage 2: a per-request nonce, which makes every page dynamic, planned with 8C. Zod runs `jitless` in the browser so it never probes `eval` | `lib/csp.ts` (`tests/unit/csp.test.ts`), `instrumentation-client.ts`, `tests/e2e/public.spec.ts` |
 
 ## Request flow
 
@@ -106,8 +107,10 @@ Supabase (EU region): Postgres + Auth        (not yet created: the client's acco
 | 7C | Product readiness: journey tests, PWA, security headers, Wallet plan | done |
 | 8A | QR change for customer and owner, landing page, customer block/unblock, staff password reset (1000) | done |
 | 8B.1 | Consistency and accessibility: favicon, auth and legal pages, staff font, hover token | done |
-| 8B.2 | Documentation and cleanup | in progress |
-| 8C | Real Supabase: project, migrations, Auth, SMS, hosted tests | waiting for the client's account |
+| 8B.2 | Documentation and cleanup | done |
+| 8B.3 | Hosted integration tests prepared for 8A, password recovery and migrations 100–1000 | done (not run on a real project) |
+| 8B.4 | CSP stage 1 and browser tests of the public pages (Playwright) | done |
+| 8C | Real Supabase: project, migrations, Auth, SMS, hosted tests; CSP nonce (stage 2) | waiting for the client's account |
 | later | Wallet passes, notifications, AI modules | not started |
 
 All of the above is verified locally (PostgreSQL tests, mocked Supabase, browser checks), not on a real Supabase project.

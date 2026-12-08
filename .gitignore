@@ -46,3 +46,7 @@ next-env.d.ts
 
 # Graphify knowledge graph (generated locally: graphify extract . --code-only / graphify update .)
 /graphify-out/
+
+# Playwright output (npm run test:e2e)
+/test-results/
+/playwright-report/
