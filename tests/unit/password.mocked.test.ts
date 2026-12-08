@@ -9,6 +9,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { GET as confirm } from "@/app/auth/confirm/route";
 import { sendEmployeePasswordReset } from "@/lib/admin-actions";
+import { requireRecoverySession } from "@/lib/auth";
 import { requestPasswordReset, setNewPassword } from "@/lib/password-actions";
 import { RESET_SENT } from "@/lib/password-view";
 import { createClient } from "@/lib/supabase/server";
@@ -134,5 +135,14 @@ describe("owner sends a reset link to an employee [mocked]", () => {
     expect(await sendEmployeePasswordReset({ employeeId: ID })).toMatchObject({ ok: false });
     expect(await sendEmployeePasswordReset({ employeeId: "x" })).toMatchObject({ ok: false });
     expect(calls.reset).toEqual([]);
+  });
+});
+
+describe("opening the new-password page [mocked]", () => {
+  it("sends a visitor without the session from the link back to /login, and lets a session through", async () => {
+    fake({ sub: null });
+    expect(await redirectedTo(() => requireRecoverySession())).toBe("/login?eroare=link");
+    fake();
+    expect(await redirectedTo(() => requireRecoverySession())).toBeNull();
   });
 });

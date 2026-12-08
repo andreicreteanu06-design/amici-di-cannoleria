@@ -14,7 +14,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
           .then(() => setState("copied"))
           .catch(() => setState("failed")) ?? setState("failed")
       }
-      className="min-h-11 rounded-lg border border-ink/20 px-4 font-medium hover:bg-ink/5 active:scale-[0.98]"
+      className="min-h-11 rounded-[14px] border border-ink/20 px-4 font-medium hover:bg-ink/5 active:scale-[0.98]"
     >
       <span aria-live="polite">{state === "copied" ? "Copiat" : state === "failed" ? "Copierea nu a mers; citește codul" : label}</span>
     </button>

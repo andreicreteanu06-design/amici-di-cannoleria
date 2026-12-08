@@ -46,7 +46,7 @@ async function safe<T>(call: Promise<StaffResult<T>>, lookup = false): Promise<S
 }
 
 const primary =
-  "inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 text-lg font-semibold text-ink transition-[transform,background-color] duration-150 ease-out hover:bg-[#ffa21f] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/10 disabled:text-ink/50 disabled:active:scale-100";
+  "inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 text-lg font-semibold text-ink transition-[transform,background-color] duration-150 ease-out hover:bg-accent-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/10 disabled:text-ink/50 disabled:active:scale-100";
 const secondary =
   "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-ink/20 bg-surface px-4 font-medium text-ink transition-[transform,background-color] duration-150 ease-out hover:bg-ink/5 active:scale-[0.98] disabled:opacity-50";
 const quiet = "min-h-11 rounded-lg px-3 font-medium text-ink underline decoration-accent decoration-2 underline-offset-4 hover:bg-ink/5";
@@ -180,7 +180,7 @@ export function StaffDesk({ program }: { program: ProgramState }) {
 
         {summary.rewards.length > 0 && (
           <section aria-labelledby={`${ids}-rewards`} className="flex flex-col gap-2">
-            <h2 id={`${ids}-rewards`} className="text-lg font-semibold">
+            <h2 id={`${ids}-rewards`} className="font-display text-lg font-semibold tracking-[-0.01em]">
               Recompense
             </h2>
             {source.kind === "phone" && <p className="text-sm text-ink/75">Recompensele se dau doar după scanarea cardului clientului.</p>}

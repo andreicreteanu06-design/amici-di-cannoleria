@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { type FormEvent, useState, useTransition } from "react";
-import { buttonClass, linkClass } from "@/components/customer-shell";
+import { buttonClass, fieldClass as input, linkClass } from "@/components/customer-shell";
 import { finishPhoneSignIn } from "@/lib/customer-actions";
 import { BAD_CODE, CODE_SENT, cleanCode, type OtpStep, SEND_FAILED, sendCode, verifyCode } from "@/lib/phone-otp";
 import { normalizePhone, parseRegistration, type RegistrationErrors } from "@/lib/registration";
@@ -25,8 +25,6 @@ async function attempt(step: () => Promise<OtpStep>, failure: string): Promise<O
   }
 }
 
-const input =
-  "min-h-[3.25rem] w-full rounded-[14px] border border-ink/20 bg-surface px-4 text-[1.0625rem] transition-[border-color,box-shadow] duration-150 placeholder:text-ink/72 hover:border-ink/35 aria-[invalid=true]:border-red-700";
 
 function Field(props: {
   name: string;

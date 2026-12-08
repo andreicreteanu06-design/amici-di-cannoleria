@@ -6,7 +6,7 @@ import { programSteps, STATUS_LABEL } from "@/lib/admin-view";
 /** Shared pieces of the owner dashboard, in the Phase 5 vocabulary. */
 
 export const primary =
-  "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-accent px-5 font-semibold text-ink transition-[transform,background-color] duration-150 ease-out hover:bg-[#ffa21f] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/10 disabled:text-ink/50 disabled:active:scale-100";
+  "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-accent px-5 font-semibold text-ink transition-[transform,background-color] duration-150 ease-out hover:bg-accent-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink/10 disabled:text-ink/50 disabled:active:scale-100";
 export const secondary =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-ink/20 bg-surface px-4 font-medium text-ink transition-[transform,background-color] duration-150 ease-out hover:bg-ink/5 active:scale-[0.98] disabled:opacity-50";
 export const danger =

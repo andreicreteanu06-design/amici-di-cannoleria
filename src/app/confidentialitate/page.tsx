@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CustomerShell } from "@/components/customer-shell";
+import { CustomerShell, titleClass } from "@/components/customer-shell";
 import { CONSENT_VERSIONS } from "@/lib/registration";
 
 export const metadata: Metadata = { title: "Nota de informare · Amici di Cannoleria" };
@@ -8,9 +8,9 @@ export const metadata: Metadata = { title: "Nota de informare · Amici di Cannol
 export default function PrivacyPage() {
   return (
     <CustomerShell>
-      <h1 className="text-2xl font-semibold">Nota de informare privind datele personale</h1>
-      <p className="text-sm opacity-75">Versiunea {CONSENT_VERSIONS.privacy_notice}</p>
-      <div role="note" className="rounded-lg border-2 border-dashed border-red-700 p-4">
+      <h1 className={titleClass}>Nota de informare privind datele personale</h1>
+      <p className="-mt-4 text-sm text-ink/72">Versiunea {CONSENT_VERSIONS.privacy_notice}</p>
+      <div role="note" className="rounded-2xl border-2 border-dashed border-red-700 p-5">
         <p className="font-semibold">[TEXT DE COMPLETAT ȘI APROBAT DE PROPRIETAR / CONSULTANT JURIDIC]</p>
         <p className="mt-2 text-sm">
           Datele folosite de aplicație sunt: nume, număr de mobil, email (opțional), istoricul ștampilelor și al recompenselor și

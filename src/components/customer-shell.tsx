@@ -78,6 +78,9 @@ export function CustomerLoading() {
 export const titleClass = "font-display text-[2rem] leading-[1.08] font-bold tracking-[-0.025em] [text-wrap:balance]";
 export const leadClass = "text-[1.0625rem] leading-relaxed text-ink/75";
 export const linkClass = "font-medium underline decoration-accent decoration-2 underline-offset-4";
+/** Text field: 52px, 14px corners, as in the sign-up form. */
+export const fieldClass =
+  "min-h-[3.25rem] w-full rounded-[14px] border border-ink/20 bg-surface px-4 text-[1.0625rem] transition-[border-color,box-shadow] duration-150 placeholder:text-ink/72 hover:border-ink/35 aria-[invalid=true]:border-red-700";
 /** Inset grouped list, as in iOS settings: one tinted block, rows divided by hairlines. */
 export const groupClass = "overflow-hidden rounded-2xl bg-ink/[0.04]";
 export const buttonClass =

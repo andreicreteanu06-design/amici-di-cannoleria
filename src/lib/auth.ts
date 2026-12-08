@@ -34,3 +34,10 @@ export async function requireEmployee(allowed: readonly Role[]): Promise<Employe
   if (!allowed.includes(employee.role)) redirect("/staff");
   return employee;
 }
+
+/** Page guard for /login/parola-noua: only the session opened by a recovery link may see the form. */
+export async function requireRecoverySession(): Promise<void> {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims?.sub) redirect("/login?eroare=link");
+}

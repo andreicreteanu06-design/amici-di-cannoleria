@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   title: "Amici di Cannoleria",
   description: "Programul de fidelitate Cannoleria Titulescu",
   appleWebApp: { capable: true, title: "Amici", statusBarStyle: "default" },
-  icons: { apple: "/icons/apple-touch-icon.png" },
+  icons: { icon: "/icon.png", apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = { themeColor: "#ffffff", viewportFit: "cover" };
