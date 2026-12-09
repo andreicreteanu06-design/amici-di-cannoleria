@@ -15,6 +15,8 @@ import {
   createReward,
   freshDb,
   insertTx,
+  openTx,
+  stateAfter,
   type Db,
 } from "./helpers";
 
@@ -150,7 +152,7 @@ describe("staff_find_customer (lookup by phone)", () => {
        select $1, 'customer.lookup', 'customers' from generate_series(1, 30)`,
       [staff.employeeId],
     );
-    await expect(find(staff.authUid, "+40799999999")).rejects.toThrow(/lookup_rate_limited/);
+    expect(await find(staff.authUid, "+40799999999")).toEqual({ error: "lookup_rate_limited" }); // migration 1200: returned, not raised
     await expect(find(other.authUid, "+40799999999")).resolves.toBeNull();
   });
 
@@ -164,15 +166,31 @@ describe("staff_find_customer (lookup by phone)", () => {
     await expect(find(staff.authUid, "+40799999999")).resolves.toBeNull();
   });
 
-  it("says when the customer is blocked or has no active card, and is refused to customers", async () => {
+  // Migration 1200: these refusals come back as { error } (only the code), so the lookup row is kept and counted.
+  it("keeps and counts the lookup of a replaced or blocked card or a blocked customer, shows only the code, and is refused to customers", async () => {
     const staff = await createEmployee(db);
-    const a = await createRegisteredCustomer(db);
-    await db.pool.query("update public.loyalty_cards set status = 'blocked' where id = $1", [a.cardId]);
-    await expect(find(staff.authUid, a.phone!)).rejects.toThrow(/card_not_active/);
-    await db.pool.query("update public.customers set status = 'blocked' where id = $1", [a.customerId]);
-    await expect(find(staff.authUid, a.phone!)).rejects.toThrow(/customer_not_active/);
-    const b = await createRegisteredCustomer(db);
-    await expect(find(b.authUid, b.phone!)).rejects.toThrow(/not_authorized/);
+    const replaced = await createRegisteredCustomer(db);
+    const blockedCard = await createRegisteredCustomer(db);
+    const blockedCustomer = await createRegisteredCustomer(db);
+    await db.pool.query("update public.loyalty_cards set status = 'replaced' where id = $1", [replaced.cardId]);
+    await db.pool.query("update public.loyalty_cards set status = 'blocked' where id = $1", [blockedCard.cardId]);
+    await db.pool.query("update public.customers set status = 'blocked' where id = $1", [blockedCustomer.customerId]); // card stays active
+    await db.pool.query(
+      `insert into public.audit_logs (actor_employee_id, action, target_table)
+       select $1, 'customer.lookup', 'customers' from generate_series(1, 27)`,
+      [staff.employeeId],
+    );
+    expect(await find(staff.authUid, replaced.phone!)).toEqual({ error: "card_not_active" });
+    expect(await find(staff.authUid, blockedCard.phone!)).toEqual({ error: "card_not_active" });
+    expect(await find(staff.authUid, blockedCustomer.phone!)).toEqual({ error: "customer_not_active" });
+    const { rows } = await db.pool.query(
+      "select target_id, metadata from public.audit_logs where action = 'customer.lookup' and target_id is not null order by target_id",
+    );
+    const ids = [replaced.customerId, blockedCard.customerId, blockedCustomer.customerId].sort();
+    expect(rows).toEqual(ids.map((id) => ({ target_id: id, metadata: { found: true } })));
+    expect(await find(staff.authUid, replaced.phone!)).toEqual({ error: "lookup_rate_limited" }); // 27 + 3 = 30
+    const stranger = await createRegisteredCustomer(db);
+    await expect(find(stranger.authUid, stranger.phone!)).rejects.toThrow(/not_authorized/);
   });
 });
 
@@ -188,16 +206,74 @@ describe("award_stamp_by_phone (owner decision: a stamp without the QR)", () => 
     expect(await count(db, "select 1 from public.audit_logs where action = 'stamp.award_without_qr'")).toBe(1);
   });
 
+  // Migration 1200: after the lookup, a refusal comes back as { error } instead of an exception, so the
+  // lookup stays in the audit log and counts toward the limit (an exception would roll it back).
   it("applies the same rules: draft program, minimum receipt, blocked customer, unknown number", async () => {
     const staff = await createEmployee(db);
     const a = await createRegisteredCustomer(db);
-    await expect(byPhone(staff.authUid, a.phone!)).rejects.toThrow(/program_not_active/);
+    expect(await byPhone(staff.authUid, a.phone!)).toEqual({ error: "program_not_active" });
     await createActiveProgram(db, { min_receipt_amount: 20 });
-    await expect(byPhone(staff.authUid, a.phone!, randomUUID(), 10)).rejects.toThrow(/receipt_below_minimum/);
+    expect(await byPhone(staff.authUid, a.phone!, randomUUID(), 10)).toEqual({ error: "receipt_below_minimum" });
     expect((await byPhone(staff.authUid, a.phone!, randomUUID(), 25)).balance).toBe(1);
-    await expect(byPhone(staff.authUid, "+40799999999")).rejects.toThrow(/card_not_found/);
+    expect(await byPhone(staff.authUid, "+40799999999")).toEqual({ error: "card_not_found" });
     await db.pool.query("update public.customers set status = 'blocked' where id = $1", [a.customerId]);
-    await expect(byPhone(staff.authUid, a.phone!)).rejects.toThrow(/customer_not_active/);
+    expect(await byPhone(staff.authUid, a.phone!)).toEqual({ error: "customer_not_active" });
+    expect(await count(db, "select 1 from public.stamp_transactions where card_id = $1", [a.cardId])).toBe(1);
+  });
+
+  it("audits every attempt as a lookup without the number, including refusals and unknown numbers", async () => {
+    await createActiveProgram(db, { min_receipt_amount: 50 });
+    const staff = await createEmployee(db);
+    const a = await createRegisteredCustomer(db);
+    await byPhone(staff.authUid, a.phone!, randomUUID(), 0);
+    await byPhone(staff.authUid, "+40799999999");
+    await byPhone(staff.authUid, a.phone!, randomUUID(), 60);
+    const { rows } = await db.pool.query(
+      "select actor_employee_id, target_id, metadata from public.audit_logs where action = 'customer.lookup' order by created_at",
+    );
+    expect(rows).toEqual([
+      { actor_employee_id: staff.employeeId, target_id: a.customerId, metadata: { found: true, via: "award_by_phone" } },
+      { actor_employee_id: staff.employeeId, target_id: null, metadata: { found: false, via: "award_by_phone" } },
+      { actor_employee_id: staff.employeeId, target_id: a.customerId, metadata: { found: true, via: "award_by_phone" } },
+    ]);
+    expect(JSON.stringify(rows)).not.toContain("799999999");
+    expect(await count(db, "select 1 from public.audit_logs where action = 'stamp.award_without_qr'")).toBe(1);
+  });
+
+  it("rejects malformed numbers and a missing key before any lookup", async () => {
+    await createActiveProgram(db);
+    const staff = await createEmployee(db);
+    await expect(byPhone(staff.authUid, "0722123456")).rejects.toThrow(/invalid_phone/);
+    await expect(byPhone(staff.authUid, "")).rejects.toThrow(/invalid_phone/);
+    await expect(
+      asUser(db, staff.authUid, "select public.award_stamp_by_phone('+40799999999', null, null)"),
+    ).rejects.toThrow(/idempotency_key_required/);
+    expect(await count(db, "select 1 from public.audit_logs where action = 'customer.lookup'")).toBe(0);
+  });
+
+  it("shares the limit of 30 lookups in 10 minutes with staff_find_customer, per employee", async () => {
+    await createActiveProgram(db, { min_receipt_amount: 50 });
+    const staff = await createEmployee(db);
+    const other = await createEmployee(db);
+    const a = await createRegisteredCustomer(db);
+    for (let i = 0; i < 15; i++) await find(staff.authUid, "+40799999999");
+    for (let i = 0; i < 15; i++) expect(await byPhone(staff.authUid, a.phone!, randomUUID(), 0)).toEqual({ error: "receipt_below_minimum" });
+    expect(await byPhone(staff.authUid, a.phone!, randomUUID(), 60)).toEqual({ error: "lookup_rate_limited" });
+    expect(await find(staff.authUid, a.phone!)).toEqual({ error: "lookup_rate_limited" });
+    expect((await byPhone(other.authUid, a.phone!, randomUUID(), 60)).balance).toBe(1);
+    expect(await count(db, "select 1 from public.stamp_transactions where card_id = $1", [a.cardId])).toBe(1);
+  });
+
+  it("counts only the last 10 minutes", async () => {
+    await createActiveProgram(db);
+    const staff = await createEmployee(db);
+    const a = await createRegisteredCustomer(db);
+    await db.pool.query(
+      `insert into public.audit_logs (actor_employee_id, action, target_table, created_at)
+       select $1, 'customer.lookup', 'customers', now() - interval '11 minutes' from generate_series(1, 30)`,
+      [staff.employeeId],
+    );
+    expect((await byPhone(staff.authUid, a.phone!)).balance).toBe(1);
   });
 
   it("awards once for a repeated or concurrent request with the same key", async () => {
@@ -218,6 +294,172 @@ describe("award_stamp_by_phone (owner decision: a stamp without the QR)", () => 
     const disabled = await createEmployee(db, "staff", "disabled");
     await expect(byPhone(a.authUid, a.phone!)).rejects.toThrow(/not_authorized/);
     await expect(byPhone(disabled.authUid, a.phone!)).rejects.toThrow(/not_authorized/);
+  });
+});
+
+describe("phone lookups under simultaneous requests and failures (migration 1200)", () => {
+  const BY_PHONE = "select public.award_stamp_by_phone($1, $2, $3) as r";
+  const FIND = "select public.staff_find_customer($1) as r";
+  const useLookups = (employeeId: string, n: number) =>
+    db.pool.query(
+      `insert into public.audit_logs (actor_employee_id, action, target_table)
+       select $1, 'customer.lookup', 'customers' from generate_series(1, $2)`,
+      [employeeId, n],
+    );
+  const lookupsBy = (employeeId: string) =>
+    count(db, "select 1 from public.audit_logs where action = 'customer.lookup' and actor_employee_id = $1", [employeeId]);
+  const actionsBy = (employeeId: string) =>
+    db.pool
+      .query("select action from public.audit_logs where actor_employee_id = $1 order by action", [employeeId])
+      .then((r) => r.rows.map((row) => row.action as string));
+  const ledger = (cardId: string) =>
+    db.pool
+      .query("select type from public.stamp_transactions where card_id = $1 order by type", [cardId])
+      .then((r) => r.rows.map((row) => row.type as string));
+
+  it("from 29 used, makes an employee's simultaneous calls wait for the first, then refuses them: 30 counted, one refused row", async () => {
+    await createActiveProgram(db);
+    const staff = await createEmployee(db);
+    const a = await createRegisteredCustomer(db);
+    await useLookups(staff.employeeId, 29);
+    const first = await openTx(db, staff.authUid);
+    expect((await first.query(BY_PHONE, [a.phone, randomUUID(), null])).rows[0].r).toMatchObject({ stamps_awarded: 1 });
+    const others = await Promise.all([openTx(db, staff.authUid), openTx(db, staff.authUid), openTx(db, staff.authUid)]);
+    // Each commits as soon as its call returns, as PostgREST does: a refusal no longer aborts the
+    // transaction, so the lock is released at commit.
+    const run = (tx: (typeof others)[number], sql: string, params: unknown[]) =>
+      tx.query(sql, params).then(async (r) => (await tx.commit(), r.rows[0].r));
+    const calls = [
+      run(others[0], FIND, ["+40799999999"]),
+      run(others[1], BY_PHONE, [a.phone, randomUUID(), null]),
+      run(others[2], FIND, [a.phone]),
+    ];
+    expect(await Promise.all(calls.map((call) => stateAfter(call, 300)))).toEqual(["pending", "pending", "pending"]);
+    await first.commit();
+    expect(await Promise.all(calls)).toEqual(Array(3).fill({ error: "lookup_rate_limited" }));
+    expect(await lookupsBy(staff.employeeId)).toBe(30);
+    expect(await count(db, "select 1 from public.audit_logs where action = 'customer.lookup_rate_limited'")).toBe(1);
+    expect(await ledger(a.cardId)).toEqual(["earn"]);
+  });
+
+  it("from 29 used, lets one call of a burst of 8 simultaneous requests through and refuses 7", async () => {
+    await createActiveProgram(db);
+    const staff = await createEmployee(db);
+    const a = await createRegisteredCustomer(db);
+    await useLookups(staff.employeeId, 29);
+    const results = await Promise.allSettled(
+      Array.from({ length: 8 }, (_, i) =>
+        i % 2 ? asUser(db, staff.authUid, FIND, ["+40799999999"]) : asUser(db, staff.authUid, BY_PHONE, [a.phone, randomUUID(), null]),
+      ),
+    );
+    const outcomes = results.map((r) =>
+      r.status === "fulfilled" ? (((r.value[0] as { r: { error?: string } | null }).r?.error) ?? "passed") : (r.reason as Error).message,
+    );
+    expect(outcomes.sort()).toEqual([...Array<string>(7).fill("lookup_rate_limited"), "passed"]);
+    expect(await lookupsBy(staff.employeeId)).toBe(30);
+  });
+
+  it("records refused calls under their own action, at most once a minute per employee, and never counts them", async () => {
+    await createActiveProgram(db);
+    const staff = await createEmployee(db);
+    const a = await createRegisteredCustomer(db);
+    await useLookups(staff.employeeId, 30);
+    for (let i = 0; i < 3; i++) expect((await asUser(db, staff.authUid, FIND, [a.phone]))[0].r).toEqual({ error: "lookup_rate_limited" });
+    expect((await asUser(db, staff.authUid, BY_PHONE, [a.phone, randomUUID(), null]))[0].r).toEqual({ error: "lookup_rate_limited" });
+    const { rows } = await db.pool.query(
+      "select target_id, metadata from public.audit_logs where action = 'customer.lookup_rate_limited' and actor_employee_id = $1",
+      [staff.employeeId],
+    );
+    expect(rows).toEqual([{ target_id: null, metadata: {} }]); // no customer looked up, nothing about the number
+    expect(await lookupsBy(staff.employeeId)).toBe(30);
+    expect(await ledger(a.cardId)).toEqual([]);
+
+    // A refused row older than a minute: the next refusal is recorded again.
+    const later = await createEmployee(db);
+    await db.pool.query(
+      `insert into public.audit_logs (actor_employee_id, action, target_table, created_at)
+       select $1::uuid, 'customer.lookup', 'customers', now() - interval '9 minutes' from generate_series(1, 30)
+       union all select $1::uuid, 'customer.lookup_rate_limited', 'customers', now() - interval '2 minutes'`,
+      [later.employeeId],
+    );
+    expect((await asUser(db, later.authUid, FIND, ["+40799999999"]))[0].r).toEqual({ error: "lookup_rate_limited" });
+    expect(await count(db, "select 1 from public.audit_logs where action = 'customer.lookup_rate_limited' and actor_employee_id = $1", [later.employeeId])).toBe(2);
+
+    // Refused rows inside the window do not count: 40 of them and no lookup still leave the employee free.
+    const busy = await createEmployee(db);
+    await db.pool.query(
+      `insert into public.audit_logs (actor_employee_id, action, target_table, created_at)
+       select $1, 'customer.lookup_rate_limited', 'customers', now() - make_interval(secs => g * 10) from generate_series(1, 40) g`,
+      [busy.employeeId],
+    );
+    expect((await asUser(db, busy.authUid, FIND, ["+40799999999"]))[0].r).toBeNull();
+    expect(await lookupsBy(busy.employeeId)).toBe(1);
+  });
+
+  it("makes no employee wait for another employee's lookups", async () => {
+    await createActiveProgram(db);
+    const ana = await createEmployee(db);
+    const ion = await createEmployee(db);
+    const a = await createRegisteredCustomer(db);
+    const open = await openTx(db, ana.authUid);
+    await open.query(FIND, [a.phone]);
+    const states = await Promise.all([
+      stateAfter(asUser(db, ion.authUid, FIND, [a.phone]), 1000),
+      stateAfter(asUser(db, ion.authUid, BY_PHONE, [a.phone, randomUUID(), null]), 1000),
+    ]);
+    await open.commit();
+    expect(states).toEqual(["fulfilled", "fulfilled"]);
+  });
+
+  it("keeps the lookup row and writes no partial stamp when award_stamp fails with a numeric overflow", async () => {
+    const { programId } = await createActiveProgram(db, { min_receipt_amount: 20, stamp_inactivity_expiry_days: 30 });
+    const staff = await createEmployee(db);
+    const a = await createRegisteredCustomer(db);
+    // Expired stamps: award_stamp writes an expiry row before the stamp, so a partial write would show here.
+    await insertTx(db, a.cardId, programId, "earn", 2, new Date(Date.now() - 60 * 86_400_000));
+    expect(await byPhone(staff.authUid, a.phone!, randomUUID(), 1e12)).toEqual({ error: "stamp_failed" });
+    expect(await ledger(a.cardId)).toEqual(["earn"]);
+    expect(await actionsBy(staff.employeeId)).toEqual(["customer.lookup"]);
+    expect((await byPhone(staff.authUid, a.phone!, randomUUID(), 25)).balance).toBe(1);
+    expect(await ledger(a.cardId)).toEqual(["earn", "earn", "expiry"]);
+  });
+
+  it("keeps the lookup row when a constraint fails inside award_stamp (negative receipt, no minimum set)", async () => {
+    await createActiveProgram(db);
+    const staff = await createEmployee(db);
+    const a = await createRegisteredCustomer(db);
+    expect(await byPhone(staff.authUid, a.phone!, randomUUID(), -1)).toEqual({ error: "stamp_failed" });
+    expect(await ledger(a.cardId)).toEqual([]);
+    expect(await actionsBy(staff.employeeId)).toEqual(["customer.lookup"]);
+  });
+
+  it("keeps the lookup row when a key is reused: in turn (idempotency_key_reused) or at the same moment (stamp_failed)", async () => {
+    await createActiveProgram(db);
+    const ana = await createEmployee(db);
+    const ion = await createEmployee(db);
+    const a = await createRegisteredCustomer(db);
+    const b = await createRegisteredCustomer(db);
+    const c = await createRegisteredCustomer(db);
+    const key = randomUUID();
+    await byPhone(ana.authUid, a.phone!, key);
+    expect(await byPhone(ana.authUid, b.phone!, key)).toEqual({ error: "idempotency_key_reused" });
+
+    // One new key sent by two employees for two customers at once: the second insert hits the unique index.
+    const shared = randomUUID();
+    const first = await openTx(db, ana.authUid);
+    await first.query(BY_PHONE, [b.phone, shared, null]);
+    const second = await openTx(db, ion.authUid);
+    const call = second.query(BY_PHONE, [c.phone, shared, null]).then((r) => r.rows[0].r);
+    expect(await stateAfter(call, 300)).toBe("pending");
+    await first.commit();
+    expect(await call).toEqual({ error: "stamp_failed" });
+    await second.commit();
+
+    expect(await lookupsBy(ana.employeeId)).toBe(3);
+    expect(await lookupsBy(ion.employeeId)).toBe(1);
+    expect(await ledger(a.cardId)).toEqual(["earn"]);
+    expect(await ledger(b.cardId)).toEqual(["earn"]);
+    expect(await ledger(c.cardId)).toEqual([]);
   });
 });
 

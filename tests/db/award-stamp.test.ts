@@ -210,13 +210,16 @@ describe("calculate_stamp_balance", () => {
     expect(await balance(db, cardId)).toBe(1);
   });
 
-  it("is readable by staff but hides balances from strangers", async () => {
-    const { programId } = await createActiveProgram(db);
+  // Since migration 1200 staff get balances only through the staff functions (staff.test.ts), so a
+  // direct call sees no ledger rows, like a stranger's; the owner still reads it directly.
+  it("is readable by the owner but hides balances from staff and strangers", async () => {
+    const { programId, owner } = await createActiveProgram(db);
     const { cardId } = await createCard(db);
     await insertTx(db, cardId, programId, "earn", 3);
     const staff = await createEmployee(db);
     const sql = "select public.calculate_stamp_balance($1) as b";
-    expect((await asUser<{ b: number }>(db, staff.authUid, sql, [cardId]))[0].b).toBe(3);
+    expect((await asUser<{ b: number }>(db, owner.authUid, sql, [cardId]))[0].b).toBe(3);
+    expect((await asUser<{ b: number }>(db, staff.authUid, sql, [cardId]))[0].b).toBe(0);
     expect((await asUser<{ b: number }>(db, randomUUID(), sql, [cardId]))[0].b).toBe(0);
   });
 });

@@ -128,6 +128,18 @@ describe("findCustomer (lookup by phone) [mocked]", () => {
     fakeSupabase({ rpcError: "lookup_rate_limited" });
     expect(await findCustomer("0722123456")).toMatchObject({ ok: false, message: staffMessage("lookup_rate_limited") });
   });
+
+  it("explains refusals the database returned as { error } instead of opening a card (migration 1200)", async () => {
+    for (const code of ["card_not_active", "customer_not_active", "lookup_rate_limited"]) {
+      fakeSupabase({ rpcData: { error: code } });
+      expect(await findCustomer("0722123456")).toEqual({ ok: false, code, message: staffMessage(code) });
+    }
+    fakeSupabase({ rpcData: { error: "lookup_rate_limited" } });
+    expect(await awardStamp({ via: { kind: "phone", phone: "0722123456" }, key: KEY, receipt: "" })).toMatchObject({
+      ok: false,
+      code: "lookup_rate_limited",
+    });
+  });
 });
 
 describe("awardStamp [mocked]", () => {
@@ -142,6 +154,24 @@ describe("awardStamp [mocked]", () => {
     const rpc = fakeSupabase({ rpcData: { stamps_awarded: 1, balance: 1, duplicate: false } });
     await awardStamp({ via: { kind: "phone", phone: "0722123456" }, key: KEY, receipt: "25,50" });
     expect(rpc).toEqual([["award_stamp_by_phone", { p_phone: "+40722123456", p_idempotency_key: KEY, p_receipt_amount: 25.5 }]]);
+  });
+
+  it("explains a phone stamp the database refused and returned as { error } (migration 1200)", async () => {
+    fakeSupabase({ rpcData: { error: "receipt_below_minimum" } });
+    expect(await awardStamp({ via: { kind: "phone", phone: "0722123456" }, key: KEY, receipt: "5" }, summary.program)).toMatchObject({
+      ok: false,
+      code: "receipt_below_minimum",
+      message: "Suma bonului este sub minimul stabilit de proprietar (20 lei).",
+    });
+    fakeSupabase({ rpcData: { error: "card_not_found" } });
+    expect(await awardStamp({ via: { kind: "phone", phone: "0722123456" }, key: KEY, receipt: "" })).toMatchObject({ ok: false, code: "card_not_found" });
+    // Any other database error: the server answered and recorded nothing, so the text says exactly that.
+    fakeSupabase({ rpcData: { error: "stamp_failed" } });
+    expect(await awardStamp({ via: { kind: "phone", phone: "0722123456" }, key: KEY, receipt: "" })).toMatchObject({
+      ok: false,
+      code: "stamp_failed",
+      message: "Ștampila nu a fost înregistrată. Încearcă din nou.",
+    });
   });
 
   it("passes on a repeated request as a duplicate instead of a second stamp", async () => {

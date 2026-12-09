@@ -53,6 +53,8 @@ export async function findCustomer(rawPhone: string): Promise<StaffResult<{ phon
   const supabase = await staffClient();
   const { data, error } = await supabase.rpc("staff_find_customer", { p_phone: phone.data });
   if (error) return fail(error.message);
+  // Refusals after the lookup (blocked or replaced card, blocked customer, limit) come back as { error } (migration 1200).
+  if (data?.error) return fail(data.error);
   return { ok: true, data: data ? { phone: phone.data, summary: data as CardSummary } : null };
 }
 
@@ -80,6 +82,8 @@ export async function awardStamp(input: z.input<typeof AwardInput>, program?: Ca
       ? await supabase.rpc("award_stamp", { p_qr_token: via.token, p_idempotency_key: key, p_receipt_amount: receipt })
       : await supabase.rpc("award_stamp_by_phone", { p_phone: via.phone, p_idempotency_key: key, p_receipt_amount: receipt });
   if (error) return fail(error.message, program);
+  // award_stamp_by_phone returns refusals as { error } so its lookup audit row survives (migration 1200).
+  if (data?.error) return fail(data.error, program);
   return { ok: true, data: { stampsAwarded: data.stamps_awarded, balance: data.balance, duplicate: data.duplicate } };
 }
 

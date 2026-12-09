@@ -60,11 +60,11 @@ describe("row level security", () => {
     expect(await asUser(db, authUid, "select * from public.customers")).toEqual([]);
   });
 
-  it("lets staff read customers and cards but not consents or audit logs", async () => {
+  it("lets staff read no customers, cards, consents or audit logs (migration 1200: the staff functions show what the counter needs)", async () => {
     await createCard(db);
     const { authUid } = await createEmployee(db, "staff");
-    expect(await asUser(db, authUid, "select * from public.customers")).toHaveLength(1);
-    expect(await asUser(db, authUid, "select id, status from public.loyalty_cards")).toHaveLength(1);
+    expect(await asUser(db, authUid, "select * from public.customers")).toEqual([]);
+    expect(await asUser(db, authUid, "select id, status from public.loyalty_cards")).toEqual([]);
     await db.pool.query(
       "insert into public.audit_logs (action, target_table) values ('test', 'customers')",
     );

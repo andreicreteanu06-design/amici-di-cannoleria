@@ -73,13 +73,15 @@ describe("customers do not see internal ledger fields (employee ids, receipts, i
 });
 
 describe("staff cannot list QR tokens", () => {
-  it("lets staff read cards but not the qr_token column, while scanning still works", async () => {
+  it("keeps the qr_token column closed to staff and owner, while scanning still works", async () => {
     await createActiveProgram(db);
     const { qrToken, cardId } = await createCard(db);
     const staff = await createEmployee(db, "staff");
     const admin = await createEmployee(db, "admin");
+    const cards = "select id, customer_id, status, created_at from public.loyalty_cards";
+    expect(await asUser(db, admin.authUid, cards)).toHaveLength(1);
+    expect(await asUser(db, staff.authUid, cards)).toEqual([]); // migration 1200: no card rows for staff
     for (const who of [staff, admin]) {
-      expect(await asUser(db, who.authUid, "select id, customer_id, status, created_at from public.loyalty_cards")).toHaveLength(1);
       await expect(asUser(db, who.authUid, "select qr_token from public.loyalty_cards")).rejects.toThrow(/permission denied/);
       await expect(asUser(db, who.authUid, "select * from public.loyalty_cards")).rejects.toThrow(/permission denied/);
       await expect(

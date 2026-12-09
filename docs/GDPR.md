@@ -36,7 +36,7 @@ Stored in `consents` (append-only: never updated or deleted) with `purpose`, `te
 
 - Only name and mobile are required; email is optional.
 - A customer can see only their own profile, card, ledger and consents (RLS + `get_my_card()`, tested). Their ledger view has no employee ids, receipt amounts or visit references. They cannot change balances, status or consent rows directly.
-- Employees can read customer data needed to serve them; only the owner (admin) sees consents and audit logs.
+- Staff see only what the counter needs, through database functions: first name + initial, last 3 phone digits, card number, balance. They cannot read the customer tables directly (migration 1200). The owner (admin) reads customer data, consents and audit logs.
 - The QR code contains a random token only, no personal data. Tokens cannot be listed through the API, and a card's token can be replaced (`rotate_card_qr_token`).
 - Registration does not reveal whether an email belongs to another customer (it is simply not saved).
 

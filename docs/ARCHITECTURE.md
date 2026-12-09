@@ -42,7 +42,7 @@ src/
     admin.ts, admin-actions.ts, admin-view.ts   Owner dashboard reads, actions, messages
     registration.ts, card-view.ts, qr-token.ts, ro.ts   Validation, card display, QR code parsing, Romanian plurals
 supabase/
-  migrations/                 SQL schema, RLS, functions (100 → 1100, see DATABASE.md)
+  migrations/                 SQL schema, RLS, functions (100 → 1200, see DATABASE.md)
   seed.sql                    Development-only data (draft program, no rules)
 public/                       brand/ logo, icons/ (provisional PWA icons), sw.js + offline.html
 tests/
@@ -113,6 +113,7 @@ Supabase (EU region): Postgres + Auth        (not yet created: the client's acco
 | 8B.5 | GitHub CI (local checks on every PR, hosted tests on demand), Dependabot, coverage script ([GITHUB.md](GITHUB.md)) | done (not run on GitHub: no remote yet) |
 | 8B.7 | Owner reverses a stamp or reward from the customer profile; `admin_customer_detail` returns transaction ids (1100) | done |
 | 8C | CSP stage 2: per-request nonce and `strict-dynamic` on every page; `cacheComponents` turned off (its prerendered shells cannot carry a nonce) | done |
+| Audit fix | Independent audit HIGH-01/HIGH-02: staff read no customer tables, only their own employee row; stamp by phone checked, limited (also under simultaneous requests) and audited like the phone lookup; every phone lookup and stamp audited and counted, refusals included, errors returned as codes (1200) | done |
 | next | Real Supabase: project, migrations, Auth, SMS, hosted tests | waiting for the client's account |
 | later | Wallet passes, notifications, AI modules | not started |
 

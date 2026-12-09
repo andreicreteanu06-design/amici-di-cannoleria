@@ -73,6 +73,8 @@ const MESSAGES: Record<string, string> = {
   network_lookup: "Nu am primit răspuns de la server. Verifică conexiunea și încearcă din nou.",
   lookup_rate_limited: "Prea multe căutări într-un timp scurt. Așteaptă câteva minute.",
   duplicate_visit: "Această vizită are deja ștampilă.",
+  // award_stamp_by_phone: an unexpected database error, rolled back before anything was recorded (migration 1200).
+  stamp_failed: "Ștampila nu a fost înregistrată. Încearcă din nou.",
 };
 
 /** Romanian text for a database or validation code. Unknown errors never claim nothing happened. */
