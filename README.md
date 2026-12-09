@@ -1,75 +1,163 @@
 # Amici di Cannoleria
 
-Digital loyalty pilot for **Cannoleria Titulescu**, Bucharest. One location, mobile web for customers, wallet passes later. Not a multi-tenant SaaS.
+## Platformă digitală de fidelizare pentru Cannoleria Titulescu
 
-Status: **pre-pilot, not launched.** Phases 1–8B.1 are done in code and verified locally (PostgreSQL tests, mocked Supabase, browser checks): customer registration by SMS code, the digital card with QR code, the staff desk, the owner dashboard, QR code changes, customer block/unblock, staff password reset and an installable web app. **Supabase is not integrated yet**: the client's account does not exist, so real SMS codes, the sign-up hook, password emails and the hosted tests have never run ([docs/SUPABASE-SETUP.md](docs/SUPABASE-SETUP.md)). Legal texts are placeholders and the icons are provisional. The loyalty program stays a draft until the owner enters and approves its rules. History of the phases: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#phases).
+**Amici di Cannoleria** este o platformă web prin care clienții restaurantului își pot folosi un card digital de fidelitate, iar echipa restaurantului poate acorda ștampile și recompense. Proprietarul va putea configura programul și urmări activitatea într-un panou administrativ.
 
-## Stack
+Proiectul este conceput inițial pentru **o singură locație: Cannoleria Titulescu, București**. Clienții îl vor putea accesa de pe telefon, fără să instaleze o aplicație din App Store sau Google Play.
 
-Next.js 16 (App Router) · TypeScript (strict) · Tailwind CSS 4 · Supabase (PostgreSQL + Auth) · Zod · Vercel · GitHub
+> **Stadiu actual: în dezvoltare, înainte de pilot.** Interfața, fluxurile principale și logica de fidelitate au fost construite și testate local. Platforma nu este încă lansată și nu procesează înscrieri, SMS-uri sau tranzacții reale. Pentru activarea într-un restaurant este necesară configurarea proiectului Supabase al clientului, completarea informațiilor oficiale și aprobarea regulilor programului.
 
-## Requirements
+---
 
-- Node.js 20.9 or newer (developed on Node 26)
-- npm
-- A Supabase project for real use (not created yet; EU region, see docs/SUPABASE-SETUP.md). Without one the app builds, the public pages render, and `npm test` runs fully.
+## Ce va putea face platforma
 
-## Setup
+### 1. Pentru clienții Cannoleria
 
-```bash
-npm install
-cp .env.example .env.local   # then fill in the values
-npm run dev                  # http://localhost:3000
-```
+Clientul va putea folosi telefonul pentru a se înscrie și pentru a-și accesa cardul digital.
 
-The app builds and runs without Supabase credentials; `/api/health` then reports `"supabaseConfigured": false`. Code that needs a Supabase client throws a clear error naming the missing variables.
+- Își creează cont folosind numele și numărul de telefon.
+- Confirmă numărul printr-un cod primit prin SMS.
+- Primește un card digital cu un cod QR personal.
+- Poate vedea ștampilele acumulate, progresul către recompensă, recompensele disponibile și istoricul recent.
+- Își poate schimba codul QR dacă este necesar.
+- Poate consulta și modifica opțiunea separată de comunicări de marketing.
 
-### Environment variables
+Adresa de e-mail este opțională. Acceptarea termenilor programului și luarea la cunoștință a informării de confidențialitate sunt separate de acordul opțional pentru marketing.
 
-| Variable | Exposure | Where to find it |
-| --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | public (browser) | Supabase → Project Settings → Data API |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | public (browser) | Supabase → Project Settings → API Keys → Publishable key |
-| `SUPABASE_SECRET_KEY` | **integration tests only**, never on Vercel | Supabase → Project Settings → API Keys → Secret key |
+### 2. Pentru angajați
 
-The app itself uses only the two public variables; the secret key and the other test variables are listed in `.env.example` and [docs/SUPABASE-SETUP.md](docs/SUPABASE-SETUP.md#2-environment-variables). Never prefix the secret key with `NEXT_PUBLIC_`, and never commit `.env.local`.
+Interfața pentru personal este gândită pentru utilizare rapidă la tejghea, de pe telefon sau tabletă.
 
-## Scripts
+- Angajatul se autentifică în contul său.
+- Scanează codul QR al clientului sau introduce codul manual.
+- Poate căuta un client după numărul de telefon, în condițiile stabilite în aplicație.
+- Acordă o ștampilă după verificarea clientului și a regulilor programului.
+- Înregistrează folosirea unei recompense.
+- Consultă activitatea recentă a locației.
 
-| Command | What it does |
+**Scanarea codului QR nu acordă automat o ștampilă.** Angajatul verifică mai întâi cardul, iar acordarea ștampilei sau folosirea recompensei este o acțiune separată.
+
+### 3. Pentru proprietar
+
+Panoul proprietarului reunește instrumentele de administrare a programului.
+
+- Configurează regulile programului de fidelitate.
+- Adaugă și gestionează recompensele.
+- Verifică și aprobă programul înainte de activare.
+- Consultă clienții, soldurile și istoricul operațiunilor.
+- Blochează sau reactivează un client.
+- Poate genera un cod QR nou pentru un client.
+- Poate anula o ștampilă, un bonus de înscriere sau o recompensă înregistrată greșit, cu justificare.
+- Gestionează accesul angajaților și poate trimite un link pentru resetarea parolei.
+- Consultă statistici privind înscrierile, activitatea, ștampilele și recompensele.
+
+Programul nu pornește cu reguli comerciale inventate de dezvoltator. **Proprietarul decide valorile și recompensele**, apoi aprobă programul. Până la configurare și aprobare, programul rămâne în starea de ciornă, iar acordarea ștampilelor este dezactivată.
+
+---
+
+## Cum funcționează, pe scurt
+
+1. **Clientul se înscrie** și își verifică numărul de telefon prin SMS.
+2. **Primește cardul digital** și îl prezintă la vizitele următoare.
+3. **Angajatul identifică acel card** prin QR, cod manual sau căutare după telefon.
+4. **Platforma verifică regulile** și înregistrează ștampila sau folosirea recompensei.
+5. **Clientul vede progresul** actualizat pe cardul său.
+6. **Proprietarul administrează programul** și urmărește activitatea în panoul său.
+
+Soldul nu este modificat direct din interfață. Operațiunile sunt înregistrate într-un istoric de tranzacții, iar corecțiile se adaugă ca operațiuni separate, păstrând istoricul inițial.
+
+---
+
+## Ce este construit și ce mai trebuie făcut
+
+| Componentă | Stadiu |
 | --- | --- |
-| `npm run dev` | Development server (Turbopack) |
-| `npm run build` | Production build |
-| `npm start` | Serve the production build |
-| `npm run lint` | ESLint |
-| `npm run typecheck` | TypeScript check, no output |
-| `npm test` | Unit, mocked-Supabase and database tests on a throwaway local PostgreSQL 17 (no Docker, no Supabase account needed); the hosted suites show as skipped |
-| `npm run test:coverage` | `npm test` with V8 coverage of `src/`; report in `coverage/` (local only, see [docs/GITHUB.md](docs/GITHUB.md#4-coverage)) |
-| `npm run test:e2e` | Production build, then Chromium tests of the public pages (`tests/e2e`): per-request CSP nonce on every page and zero CSP violations, client-side form errors, legal pages, manifest and service worker, 320px layout. No Supabase and no faked session. Needs `npx playwright install chromium` once (set `PLAYWRIGHT_BROWSERS_PATH` to keep the browser off a full system drive) |
-| `npm run test:integration` | Real Supabase tests against the development project; fails, naming what is missing, until `.env.local` is filled ([docs/SUPABASE-SETUP.md](docs/SUPABASE-SETUP.md#10-integration-tests-against-amici-dev)) |
+| Interfața publică și paginile de înregistrare/autentificare | Construite; autentificarea reală necesită Supabase |
+| Cardul digital cu QR, progres și istoric | Construit; necesită conectarea la Supabase pentru date reale |
+| Interfața angajaților: identificare, ștampile și recompense | Construită și testată local; necesită autentificare și bază de date reale |
+| Panoul proprietarului: program, recompense, clienți și statistici | Construit și testat local; necesită Supabase real |
+| Corectarea operațiunilor de fidelitate | Construită și testată local |
+| Protecții de acces și reguli de securitate | Implementate în cod și verificate prin teste locale și CI; necesită verificare suplimentară în mediul găzduit |
+| Aplicație web instalabilă (PWA) | Pregătită; nu este o aplicație nativă |
+| Apple Wallet și Google Wallet | Planificate, nu implementate |
+| Notificări și campanii de marketing | Planificate, nu implementate |
+| Funcționalități AI | Planificate pentru o etapă ulterioară, nu implementate |
 
-## Routes
+### Ce înseamnă „testat local”
 
-| Route | Purpose | State |
-| --- | --- | --- |
-| `/` | Landing page for customers (sign-up and sign-in links) | works |
-| `/inscriere` | Customer registration (name, mobile, optional email, consents) + SMS code | works, needs SMS provider |
-| `/inscriere/gata` | Registration success | customer only |
-| `/card/intrare` | Customer sign-in by SMS code | works, needs SMS provider |
-| `/card` | Customer loyalty card with QR, balance, progress, rewards, history | customer only |
-| `/card/profil` | Customer profile, marketing consent, consent history | customer only |
-| `/card/suspendat` | Message for a blocked customer | works |
-| `/termeni`, `/confidentialitate` | Program terms, privacy notice | placeholders, need approved text |
-| `/login` | Employee sign-in | works (needs Supabase) |
-| `/login/resetare`, `/login/parola-noua`, `/auth/confirm` | Staff password reset by email link | built, needs Supabase email setup |
-| `/staff` | Staff desk (staff and owner): scan, find, stamp, reward, activity | protected, works (needs Supabase) |
-| `/admin` | Owner dashboard: program, rewards, customers (block, new QR code), employees (password link), analytics | protected, works (needs Supabase) |
-| `/api/health` | Liveness + "is Supabase configured" (never returns values) | works |
+Proiectul are teste automate pentru logica bazei de date, validări, drepturi de acces și interfețe. Testele locale folosesc PostgreSQL de test și un înlocuitor pentru serviciile Supabase. GitHub Actions verifică automat codul la modificări.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the structure and rules, [docs/AUTH.md](docs/AUTH.md) for employee sign-in, roles and creating employee accounts, [docs/STAFF.md](docs/STAFF.md) for the staff desk, [docs/ADMIN.md](docs/ADMIN.md) for the owner dashboard, [docs/CUSTOMER.md](docs/CUSTOMER.md) for customer registration, phone OTP, the card, QR tokens and the required Supabase/SMS configuration, [docs/GDPR.md](docs/GDPR.md) for personal data and consent, [docs/DATABASE.md](docs/DATABASE.md) for the schema, functions and security model, [docs/SUPABASE-SETUP.md](docs/SUPABASE-SETUP.md) for the step-by-step setup of a development project, [docs/WALLET.md](docs/WALLET.md) for the Apple / Google Wallet plan (not built), and [docs/GITHUB.md](docs/GITHUB.md) for CI, Dependabot and the repository settings.
+Aceste verificări sunt utile pentru calitatea codului, dar **nu înlocuiesc testarea cu un proiect Supabase real**. Până la conectarea proiectului clientului nu sunt validate livrarea efectivă a SMS-urilor, autentificarea găzduită, e-mailurile de resetare a parolei sau comportamentul pe infrastructura finală.
 
-**Installable web app (PWA).** `src/app/manifest.ts` (starts at `/card`), provisional icons in `public/icons/` and the favicon `src/app/icon.png` (made from the logo; replace with a square mark, see `public/icons/README.md`), and `public/sw.js`, which only shows `public/offline.html` when there is no network. It caches nothing else: no pages, data, sessions or QR codes, and there is no offline stamping. The worker registers in production builds only.
+---
 
-## Brand assets
+## Ce este necesar din partea restaurantului
 
-The colors in `src/app/globals.css` are **provisional**, read from the public Cannoleria website. The display face (Bricolage Grotesque) is provisional too. Still needed from the client: official color codes, fonts (or font names), the logo in vector format (SVG) including a version for dark backgrounds, and a square mark for the favicon and app icons.
+Pentru a pregăti pilotul, sunt necesare următoarele informații și decizii:
+
+1. **Contul Supabase al clientului** – proiectul de bază de date și autentificare va fi creat și deținut de client.
+2. **Regulile programului de fidelitate** – pragul de ștampile, condiția de acordare, recompensele, costul lor în ștampile, eventualele limite și perioade de valabilitate.
+3. **Materialele oficiale de brand** – logo vectorial, culori, fonturi și variantele necesare pentru interfață și pictograma aplicației.
+4. **Textele aprobate** – termenii programului și informarea de confidențialitate, revizuite de persoana responsabilă sau de consultantul juridic.
+5. **Configurarea SMS și e-mail** – alegerea și configurarea furnizorilor, limitele de utilizare și costurile.
+6. **Persoana de contact pentru confidențialitate** – adresa la care clienții pot trimite solicitări privind datele lor.
+7. **Conturile și accesul operațional** – cine va administra platforma și ce angajați vor avea acces.
+
+Nicio regulă comercială, recompensă, perioadă de păstrare a datelor sau campanie nu va fi activată fără decizia și aprobarea clientului.
+
+---
+
+## Date personale și confidențialitate
+
+Platforma este proiectată să colecteze doar informațiile necesare funcționării programului: nume, număr de telefon, opțional e-mail, istoricul ștampilelor și recompenselor, precum și opțiunile de consimțământ.
+
+- Numărul de telefon este verificat prin SMS în fluxul prevăzut.
+- Acordul pentru marketing este opțional și separat de înscriere.
+- Clientul își poate retrage acordul pentru marketing din profil.
+- Codul QR nu conține numele sau numărul de telefon al clientului.
+- Angajații și proprietarul au acces în funcție de rol.
+- Operațiunile importante sunt înregistrate în jurnalul de audit.
+
+**Documentele juridice nu sunt încă aprobate**, iar procedurile complete pentru exportul automat, rectificarea și ștergerea/anonymizarea datelor trebuie finalizate înainte de lansare. Detaliile și punctele care necesită decizie sunt documentate în [GDPR.md](docs/GDPR.md). Acest rezumat nu înlocuiește informarea juridică și consultanța de specialitate.
+
+---
+
+## Ce nu face parte din versiunea actuală
+
+Pentru a avea așteptări corecte, următoarele funcționalități nu sunt disponibile în versiunea actuală:
+
+- Carduri Apple Wallet sau Google Wallet.
+- Aplicație nativă Android ori iOS.
+- Înregistrarea ștampilelor fără conexiune la internet sau sincronizarea ulterioară.
+- Integrare cu casa de marcat/POS și calculul vânzărilor.
+- Campanii automate prin SMS, e-mail sau WhatsApp.
+- Oferte, recomandări de produse sau asistent AI.
+- Automatizări de retenție și segmentare avansată a clienților.
+
+Acestea pot fi analizate și prioritizate ulterior, după validarea versiunii de bază și după ce restaurantul furnizează informațiile și aprobările necesare.
+
+---
+
+## Tehnologie și administrare
+
+Platforma este o aplicație web mobilă construită cu Next.js, TypeScript și Supabase. Este proiectată pentru găzduire web, nu pentru distribuire prin magazinele de aplicații.
+
+Codul sursă este păstrat într-un repository GitHub privat, iar verificările automate rulează prin GitHub Actions. Accesul la repository este separat de accesul la conturile și datele operaționale ale restaurantului.
+
+Documentația tehnică detaliată este disponibilă în folderul [docs](docs/), inclusiv:
+- [Arhitectura aplicației](docs/ARCHITECTURE.md)
+- [Configurarea Supabase](docs/SUPABASE-SETUP.md)
+- [Interfața pentru clienți](docs/CUSTOMER.md)
+- [Interfața angajaților](docs/STAFF.md)
+- [Panoul proprietarului](docs/ADMIN.md)
+- [Date personale și consimțământ](docs/GDPR.md)
+- [Planul Apple Wallet și Google Wallet](docs/WALLET.md)
+
+---
+
+## Următorul obiectiv
+
+Următoarea etapă importantă este configurarea proiectului Supabase deținut de client, aplicarea migrărilor bazei de date, configurarea autentificării și SMS-urilor, apoi testarea fluxurilor reale cu reprezentanții restaurantului.
+
+**Pilotul va putea fi considerat pregătit pentru lansare numai după configurarea infrastructurii, aprobarea regulilor și documentelor, testarea cu utilizatori reali și acceptarea rezultatului de către client.**
