@@ -6,7 +6,7 @@ import { groupClass } from "@/components/customer-shell";
 import type { CardReward, CardView } from "@/lib/card-view";
 import type { CardData } from "@/lib/customer";
 import { groupQrToken } from "@/lib/qr-token";
-import { countRo, stamps } from "@/lib/ro";
+import { countRo, signedDelta, stamps } from "@/lib/ro";
 
 const TYPE_LABELS: Record<string, string> = {
   earn: "Ștampilă la vizită",
@@ -96,7 +96,7 @@ export async function CustomerCard({ data }: { data: CardData }) {
               }
             >
               {live.state === "paused" ? (
-                "Programul e în pauză. Ștampilele tale rămân pe card."
+                "Programul Amici di Cannoleria e în pauză. Ștampilele tale rămân pe card și nu expiră cât durează pauza."
               ) : next?.missing ? (
                 <>
                   Mai ai <strong className="font-semibold text-surface">{stamps(next.missing)}</strong> până la{" "}
@@ -242,11 +242,13 @@ export async function CustomerCard({ data }: { data: CardData }) {
             {transactions.map((t) => (
               <li key={t.id} className="flex items-center justify-between gap-3 px-4 py-3.5">
                 <span className="min-w-0">
-                  <span className="block font-medium">{TYPE_LABELS[t.type] ?? t.type}</span>
+                  <span className="block font-medium">
+                    {t.type === "reversal" && t.delta === 0 ? "Corecție fără efect asupra soldului" : (TYPE_LABELS[t.type] ?? t.type)}
+                  </span>
                   <span className="block text-sm text-ink/72 tabular-nums">{dateTime.format(new Date(t.created_at))}</span>
                 </span>
                 <span className={`font-display text-lg font-semibold tabular-nums ${t.delta > 0 ? "" : "text-ink/72"}`}>
-                  {t.delta > 0 ? `+${t.delta}` : `−${Math.abs(t.delta)}`}
+                  {signedDelta(t.delta)}
                 </span>
               </li>
             ))}

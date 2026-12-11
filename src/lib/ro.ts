@@ -6,3 +6,6 @@ export function countRo(n: number, one: string, many: string) {
 }
 
 export const stamps = (n: number) => countRo(n, "ștampilă", "ștampile");
+
+/** A ledger amount: "+2", "−1", and "0" for a correction that changed no balance. */
+export const signedDelta = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");

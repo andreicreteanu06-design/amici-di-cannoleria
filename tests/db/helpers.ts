@@ -89,6 +89,24 @@ export async function stateAfter(promise: Promise<unknown>, ms: number) {
   ]);
 }
 
+/**
+ * Waits until n sessions of this database wait for a lock (with blockedBy: a lock held by that backend pid):
+ * proof that a call is blocked, where "still pending after a few ms" may only mean it is slow (a loaded machine).
+ */
+export async function lockWaiters(db: Db, n: number, { timeoutMs = 5000, blockedBy }: { timeoutMs?: number; blockedBy?: number } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const { rows } = await db.pool.query(
+      `select count(*)::int as n from pg_stat_activity
+       where datname = current_database() and wait_event_type = 'Lock' and ($1::int is null or $1 = any(pg_blocking_pids(pid)))`,
+      [blockedBy ?? null],
+    );
+    if (rows[0].n >= n) return;
+    if (Date.now() > deadline) throw new Error(`expected ${n} session(s) waiting for a lock, saw ${rows[0].n}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
 // ---------- fixtures (run as the database owner, bypassing RLS) ----------
 
 export async function createEmployee(db: Db, role: "admin" | "staff" = "staff", status = "active") {
@@ -162,7 +180,10 @@ export async function createCard(db: Db, cardStatus = "active", customerStatus =
   return { customerId: c[0].id as string, cardId: k[0].id as string, qrToken: k[0].qr_token as string };
 }
 
-/** Inserts a ledger row directly (owner only), e.g. to backdate history. */
+/**
+ * Inserts a ledger row directly (owner only), e.g. to backdate history. source (migration 1300) is sent only
+ * when given; a stamp written without it is recorded with source 'unknown'.
+ */
 export async function insertTx(
   db: Db,
   cardId: string,
@@ -170,11 +191,15 @@ export async function insertTx(
   type: string,
   delta: number,
   createdAt = new Date(),
+  source?: "qr" | "phone" | "unknown",
 ) {
   const { rows } = await db.pool.query(
-    `insert into public.stamp_transactions (card_id, program_id, type, delta, idempotency_key, created_at)
-     values ($1, $2, $3, $4, $5, $6) returning id`,
-    [cardId, programId, type, delta, randomUUID(), createdAt],
+    source === undefined
+      ? `insert into public.stamp_transactions (card_id, program_id, type, delta, idempotency_key, created_at)
+         values ($1, $2, $3, $4, $5, $6) returning id`
+      : `insert into public.stamp_transactions (card_id, program_id, type, delta, idempotency_key, created_at, source)
+         values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+    [cardId, programId, type, delta, randomUUID(), createdAt, ...(source === undefined ? [] : [source])],
   );
   return rows[0].id as string;
 }

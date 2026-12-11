@@ -278,4 +278,11 @@ describe("ActivityList", () => {
     expect(out).toContain("Recompensă: Cannolo");
     expect(out).toContain("12:15"); // Bucharest time
   });
+
+  it("names a correction that changed no balance instead of showing −0", () => {
+    const out = html([op({ type: "reversal", delta: 0 }), op({ type: "reversal", delta: -1 })]);
+    expect(out).toContain("Corecție fără efect asupra soldului");
+    expect(out).toContain("Corecție −1");
+    expect(out).not.toContain("−0");
+  });
 });

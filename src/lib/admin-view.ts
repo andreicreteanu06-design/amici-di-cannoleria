@@ -65,11 +65,28 @@ export type CustomerDetail = {
   transactions: LedgerRow[];
 };
 
-export type LedgerRow = { id: string; at: string; type: string; delta: number; reason: string | null; employee: string | null; reward: string | null; reversed: boolean };
+export type LedgerRow = {
+  id: string;
+  at: string;
+  type: string;
+  delta: number;
+  reason: string | null;
+  employee: string | null;
+  reward: string | null;
+  reversed: boolean;
+  /** A later expiry took this operation, or the balance has expired since: reversing it changes no balance (migration 1300). */
+  before_expiry: boolean;
+};
 
-/** The ledger types reverse_stamp_transaction accepts; the database still checks the rest (balance, races). */
+/** The ledger rows reverse_stamp_transaction accepts: a stamp, signup bonus or reward not reversed yet. The database checks the rest. */
 const REVERSIBLE = new Set(["earn", "signup_bonus", "redemption"]);
 export const canReverse = (t: LedgerRow) => REVERSIBLE.has(t.type) && !t.reversed;
+
+/** What the owner is told before confirming a reversal. */
+export const reversalNote = (t: LedgerRow) =>
+  t.before_expiry
+    ? "Soldul a expirat după această operație: ștampilele de atunci au expirat deja. Dacă expirarea nu e încă trecută în registru, se trece acum. Se adaugă în registru o corecție fără efect asupra soldului, cu motivul tău; operația rămâne vizibilă, marcată „Anulată”, și nu mai intră în statistici. Soldul de acum nu se schimbă și nu revin ștampile expirate. Anularea nu se poate anula."
+    : "Se adaugă o corecție în registru, cu motivul tău; operația rămâne vizibilă, marcată „Anulată”. Soldul se recalculează. Anularea nu se poate anula.";
 
 export type CustomerEvent = { at: string; action: string; by: string; reason: string | null };
 

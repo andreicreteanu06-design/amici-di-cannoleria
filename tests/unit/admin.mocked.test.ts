@@ -12,7 +12,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", async (original) => ({ ...(await original<typeof import("next/navigation")>()), useRouter: () => ({ refresh: vi.fn() }) }));
 
 import { BarChart } from "@/components/admin/bar-chart";
-import { LifecycleCard } from "@/components/admin/ui";
+import { fmtDateTime, LifecycleCard } from "@/components/admin/ui";
 import { CustomerLedger } from "@/components/admin/customer-ledger";
 import { AnalyticsView } from "@/components/admin/views";
 import {
@@ -27,7 +27,7 @@ import {
   setRewardActive,
 } from "@/lib/admin-actions";
 import type { AdminProgram } from "@/lib/admin-view";
-import { adminMessage, bucharestDay, canReverse, programSteps } from "@/lib/admin-view";
+import { adminMessage, bucharestDay, canReverse, programSteps, reversalNote } from "@/lib/admin-view";
 import { createClient } from "@/lib/supabase/server";
 
 const ID = "4b7c3a6e-1f2d-4c8b-9a0e-5d6f7a8b9c0d";
@@ -190,6 +190,16 @@ describe("views", () => {
       "cel mult un an",
     );
   });
+
+  it("shows ledger times in Bucharest across both changes of the clock", () => {
+    // 28 Mar 2027: 03:00 becomes 04:00 (EET to EEST). 31 Oct 2027: 04:00 becomes 03:00 again.
+    expect(fmtDateTime("2027-03-28T00:30:00Z")).toMatch(/28 mar\.? 2027.*02:30/);
+    expect(fmtDateTime("2027-03-28T01:30:00Z")).toMatch(/28 mar\.? 2027.*04:30/);
+    expect(fmtDateTime("2027-10-31T00:30:00Z")).toMatch(/31 oct\.? 2027.*03:30/);
+    expect(fmtDateTime("2027-10-31T01:30:00Z")).toMatch(/31 oct\.? 2027.*03:30/);
+    // A day of expiry is 24 hours: 30 days after a visit at 18:00 on 20 March, across the change, is 19:00 local.
+    expect(fmtDateTime(new Date(Date.parse("2027-03-20T16:00:00Z") + 30 * 86_400_000).toISOString())).toMatch(/19 apr\.? 2027.*19:00/);
+  });
 });
 
 describe("customer status and QR rotation by the owner [mocked]", () => {
@@ -284,6 +294,13 @@ describe("transaction reversal by the owner [mocked]", () => {
     expect(await reverseTransaction(input)).toMatchObject({ ok: true });
   });
 
+  it("says when an annulment left the balance unchanged (an operation from before the card's last expiry)", async () => {
+    fakeSupabase({ rpcData: { transaction_id: "t2", balance: 1, duplicate: false, balance_effect: false } });
+    expect((await reverseTransaction(input)).message).toMatch(/Soldul nu s-a schimbat/);
+    fakeSupabase({ rpcData: { transaction_id: "t2", balance: 0, duplicate: false, balance_effect: true } });
+    expect((await reverseTransaction(input)).message).toMatch(/Soldul s-a recalculat/);
+  });
+
   it("explains every refusal of the database in Romanian", async () => {
     for (const code of ["already_reversed", "not_reversible", "balance_would_be_negative", "transaction_not_found", "reason_required", "idempotency_key_reused"]) {
       fakeSupabase({ rpcError: code });
@@ -297,12 +314,28 @@ describe("transaction reversal by the owner [mocked]", () => {
 
 describe("customer ledger view", () => {
   const tx = (type: string, reversed = false, id = `${type}-${reversed}`) =>
-    ({ id, at: "2026-12-08T10:00:00Z", type, delta: type === "redemption" || type === "expiry" || type === "reversal" ? -1 : 1, reason: null, employee: "Ana", reward: null, reversed });
+    ({ id, at: "2026-12-08T10:00:00Z", type, delta: type === "redemption" || type === "expiry" || type === "reversal" ? -1 : 1, reason: null, employee: "Ana", reward: null, reversed, before_expiry: false });
 
   it("allows a reversal only for stamps, signup bonuses and rewards that are not reversed yet", () => {
     expect(["earn", "signup_bonus", "redemption"].map((t) => canReverse(tx(t)))).toEqual([true, true, true]);
     expect(canReverse(tx("earn", true))).toBe(false);
     expect(["reversal", "expiry"].map((t) => canReverse(tx(t)))).toEqual([false, false]);
+  });
+
+  it("still allows annulling an operation from before the card's last expiry, and says the balance will not change", () => {
+    const old = { ...tx("redemption", false, "old"), before_expiry: true };
+    expect(canReverse(old)).toBe(true);
+    expect(reversalNote(old)).toMatch(/soldul de acum nu se schimbă/i);
+    expect(reversalNote(old)).toMatch(/nu revin/);
+    expect(reversalNote(old)).toMatch(/dacă expirarea nu e încă trecută în registru, se trece acum/i); // expired with no visit since
+    expect(reversalNote(tx("earn"))).toMatch(/Soldul se recalculează/);
+  });
+
+  it("shows a reversal that changed no balance as 0, never as −0", () => {
+    const html = renderToStaticMarkup(createElement(CustomerLedger, { transactions: [{ ...tx("reversal"), delta: 0 }] }));
+    expect(html).toContain("Corecție fără efect asupra soldului");
+    expect(html).toMatch(/>0</);
+    expect(html).not.toContain("−0");
   });
 
   it("shows Anulează on eligible rows only and Anulată on reversed ones", () => {

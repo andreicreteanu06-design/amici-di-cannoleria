@@ -96,9 +96,10 @@ describe("reverse_stamp_transaction for the owner's profile screen", () => {
   it("reverses a signup bonus, and refuses expiry rows and reversals", async () => {
     const { owner, programId } = await createActiveProgram(db);
     const { cardId } = await createCard(db);
+    // The expiry comes first, so the bonus is reversed with its delta: one older than an expiry gets delta 0 (expiry-reversal.test.ts).
+    const expiry = await insertTx(db, cardId, programId, "expiry", -1);
     const bonus = await insertTx(db, cardId, programId, "signup_bonus", 2);
     const earn = await insertTx(db, cardId, programId, "earn", 1);
-    const expiry = await insertTx(db, cardId, programId, "expiry", -1);
     expect(await reverse(db, owner.authUid, bonus, "Bonus dat din greșeală")).toMatchObject({ balance: 0, duplicate: false });
     await expect(reverse(db, owner.authUid, expiry, "Greșeală")).rejects.toThrow(/not_reversible/);
     const { rows } = await db.pool.query("select id from public.stamp_transactions where reverses_transaction_id = $1", [bonus]);

@@ -1,5 +1,5 @@
 import type { Operation } from "@/lib/staff-view";
-import { stamps } from "@/lib/ro";
+import { signedDelta, stamps } from "@/lib/ro";
 
 const TZ = "Europe/Bucharest";
 const time = new Intl.DateTimeFormat("ro-RO", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
@@ -16,7 +16,7 @@ function dayLabel(date: Date, now: Date) {
 function describe(op: Operation) {
   if (op.type === "earn") return `+${stamps(op.delta)}`;
   if (op.type === "redemption") return `Recompensă: ${op.reward ?? "—"}`;
-  return `Corecție ${op.delta > 0 ? "+" : "−"}${Math.abs(op.delta)}`;
+  return op.delta === 0 ? "Corecție fără efect asupra soldului" : `Corecție ${signedDelta(op.delta)}`;
 }
 
 /** The location's latest operations, grouped by day ("now" from the request). operations = null: could not be loaded. */
