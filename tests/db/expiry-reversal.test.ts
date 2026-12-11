@@ -691,12 +691,19 @@ describe("applying migration 1300 to a database that already has data", () => {
     const admin = new Pool({ ...conn, database: "postgres", max: 1 });
     await admin.query(`create database ${name} encoding 'UTF8' lc_collate 'C' lc_ctype 'C' template template0`);
     const pool = new Pool({ ...conn, database: name, max: 5 });
+    // pool.end() resolves before its clients' sockets close, so `drop ... with (force)` can end one that is
+    // still open: 57P01 on an idle client. Expected at teardown only; any other pool error still fails the run.
+    let closing = false;
+    pool.on("error", (error: Error & { code?: string }) => {
+      if (!(closing && error.code === "57P01")) throw error;
+    });
     const stub = readFileSync(join(process.cwd(), "tests", "db", "supabase-stub.sql"), "utf8");
     await pool.query(stub.replace(/^create role .*$/gm, "")); // roles belong to the server, the template created them
     for (const f of files.slice(0, files.indexOf(m1300))) await pool.query(readFileSync(join(MIGRATIONS, f), "utf8"));
     return {
       pool,
       drop: async () => {
+        closing = true;
         await pool.end();
         await admin.query(`drop database ${name} with (force)`);
         await admin.end();
