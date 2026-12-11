@@ -34,18 +34,20 @@ Sources: Supabase docs (rate limits, CAPTCHA, phone login, auth hooks, CLI), Ver
 | --- | --- | --- | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | app (browser + server) | amici-dev URL | amici-dev URL | amici-prod URL | no (public) |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | app (browser + server) | amici-dev publishable key | amici-dev publishable key | amici-prod publishable key | no (public, RLS protects the data) |
+| `RECOVERY_PROOF_SECRET` | app (**server only**): signs the password-reset proof cookie | a random value of your own | its own random value | its own random value | **yes** |
 | `SUPABASE_SECRET_KEY` | **integration tests only** (creating test users) | amici-dev secret key | **not set** | **not set** | **yes** |
 | `SUPABASE_DB_URL` | integration test `hosted-schema` only | amici-dev connection string | not set | not set | **yes** |
 | `SUPABASE_INTEGRATION`, `SUPABASE_TEST_PHONE`, `SUPABASE_TEST_OTP`, `SUPABASE_TEST_PHONE_2`, `SUPABASE_TEST_OTP_2` | integration tests only | see section 10 | not set | not set | no |
 
 - The app never uses the secret key: there is no secret-key client in `src/` (the unused `lib/supabase/admin.ts` was removed in Phase 8B.2), and every operation runs with the signed-in user's session through the database functions. So production does not get the secret key at all.
+- `RECOVERY_PROOF_SECRET`: at least 32 random characters, a different value per environment, never prefixed with `NEXT_PUBLIC_`. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`. Without it the staff password reset refuses every link (fails closed). Changing it only cancels resets in progress (they last 15 minutes). Details: [AUTH.md](AUTH.md#password-reset-phase-8a-hardened-in-high-03).
 - `.env.local` is never committed (`.gitignore` covers `.env*`); `.env.example` has placeholders only.
 - There is no local Supabase stack: local development talks to amici-dev; the local database tests use plain PostgreSQL with `tests/db/supabase-stub.sql`.
 - The app checks the two public variables with Zod when a Supabase client is first needed (`src/lib/env.ts`), so a missing value fails with its name, not silently.
 
 ## 3. Apply the migrations
 
-Apply each file exactly once, in this order (100 → 1300). No extension is needed (`gen_random_uuid()` is built in).
+Apply each file exactly once, in this order (100 → 1400). No extension is needed (`gen_random_uuid()` is built in).
 
 | File | Adds |
 | --- | --- |
@@ -61,7 +63,10 @@ Apply each file exactly once, in this order (100 → 1300). No extension is need
 | `20261208001000_pre_pilot.sql` | QR rotation repeat guard, owner block/unblock and customer history, `my_customer_status` |
 | `20261208001100_owner_reversal.sql` | transaction ids in the owner's customer profile (for reversals) |
 | `20261209001200_staff_data_minimisation.sql` | staff no longer read the customer tables (owner only, own employee row for staff); check, limit (also under simultaneous calls) and audit for the phone lookup and the stamp by phone, refusals included; apply after the app (below) |
+| `20261211001400_password_session_guard.sql` | staff and owner rights only for a password session (`amr`): a recovery-link, magic-link or OTP session of an employee account is refused by every staff/owner function and policy; `current_user_is_active_employee()` for the password reset |
 | `20261210001300_expiry_reversal_integrity.sql` | ledger order (`seq`, card lock on every insert); approved expiry rules: last visit, a pause does not count, annulment with no balance effect after an expiry; new table `program_state_changes`. Rewrites `stamp_transactions` once to add `seq` and `source` (a short lock on the table: apply outside opening hours). If it stops with `ledger_order_unresolved`, nothing was applied: the error lists the cards whose order the data cannot rebuild; do not edit the ledger, send the list to the developer |
+
+**Deploy order for 1400:** apply the migration and deploy the app that ships with it together. Between the two, the staff password reset refuses every link (the new app needs `current_user_is_active_employee`, the old app reads the employee row, which 1400 hides from a recovery session); sign-in and the counter keep working. It fails closed either way.
 
 **Deploy order for 1200:** deploy the app version that ships with this migration first, then apply the migration. That app reads both the old and the new answers of `staff_find_customer` and `award_stamp_by_phone` (an exception, or `{"error": code}`); an older app would show a refused phone stamp as awarded and try to open a card from a refused lookup.
 
@@ -116,9 +121,16 @@ If a check fails, stop and fix the privileges before going on. Never "fix" it by
 - [ ] **Allow new users to sign up: ON** (the first verified code creates the customer's Auth user).
 - [ ] **Email provider: ON** (staff and owner sign in with email and password), email confirmation ON; staff accounts are created already confirmed (section 9).
 - [ ] **Anonymous sign-ins: OFF**. No OAuth, SSO or Web3 provider.
-- [ ] **Staff password reset** (Phase 8A). Authentication → Emails → **Reset Password** template: make the link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery` (the app checks the token on the server and works when the email is opened on another device). Site URL must be the app's URL. _Verify_ the template variables in the dashboard.
+- [ ] **Staff password reset** (Phase 8A, HIGH-03). Authentication → Emails → **Reset Password** template: make the link `{{ .SiteURL }}/auth/confirm#token_hash={{ .TokenHash }}&type=recovery` (with `#`, not `?`: the token stays out of server logs, and opening the link uses nothing up until the employee presses Continue; works when the email is opened on another device). Site URL must be the app's URL. _Verify_ the template variables in the dashboard.
+- [ ] **Require current password when updating: ON** (Authentication → Sign In / Providers → Email; CLI `[auth.email] require_current_password = true`; Management API `security_update_password_require_current_password`; **off by default**). A normal password session must then give the current password to set a new one, also when it calls Supabase's API directly. It does **not** apply to a session that signed in with an OTP, a magic link or a recovery link, nor to an account that has no password yet, so it closes the "stolen signed-in session sets a new password" path for staff, not every direct call. The app's own reset does not need the old password. _Verify_ with `tests/integration/password-recovery.test.ts`.
+- [ ] Email OTP expiration (Authentication → Sign In / Providers → Email, `MAILER_OTP_EXP`): **3600 s or less** (the server default is 86 400 s). It is how long a reset link stays usable; the app's own proof lasts 15 minutes after Continue.
+- [ ] **Secure email change: ON** (default): an email change must be confirmed from both addresses, so a signed-in session cannot move the account to another inbox and then reset the password there.
+- [ ] If the dashboard offers it, turn on the **"Password changed"** notification email (Authentication → Emails), so an employee learns of a change they did not make. _Verify_ the option on the project.
+- [ ] Optional: **Secure password change** (`auth.email.secure_password_change`) asks for reauthentication only when the session is older than 24 hours; with the setting above it adds little.
 - [ ] **Custom SMTP** (Authentication → Emails → SMTP) before real staff use the reset: Supabase's built-in sender is for testing and heavily rate-limited. Provider and sender address _[DE DECIS]_ by the client.
-- [ ] Optional: shorter JWT expiry (default 3600 s). A disabled employee is refused by the database on the next call whatever the token says.
+- [ ] **JWT expiry**: _check_ the value on the project (CLI `[auth] jwt_expiry`, default 3600 s; this repository has no `config.toml`). A password change or sign-out revokes refresh tokens, but access tokens already issued stay valid until they expire ([AUTH.md](AUTH.md#password-reset-phase-8a-hardened-in-high-03)). A shorter value shortens that window; decide it with the client. A disabled employee is refused by the database on the next call whatever the token says.
+- [ ] _Check_ whether the project lets existing email users sign in with a magic link or email OTP (on by default with the Email provider). Since migration 1400 such a session gets no staff or owner rights; the setting only changes who can open a session at all.
+- [ ] Do not ask staff to enrol MFA (TOTP) yet: the current rule refuses a session whose last step is an MFA factor until the rule is adapted ([AUTH.md](AUTH.md#password-reset-phase-8a-hardened-in-high-03)).
 
 ## 6. SMS and OTP
 
@@ -176,7 +188,7 @@ Nothing turns an Auth account into staff automatically: an employee row is requi
   values ('<id of the user just created>', '<Nume Prenume>', 'admin');
   ```
   Refused if the account has no email or belongs to a customer (migration 700). Sign in at `/login` → `/admin`. If "Add user" says the email exists, do not reuse that user: find out who created it.
-- **Employees:** the owner creates the Auth account the same way, then links it in `/admin/angajati` → "Adaugă un angajat" (email, display name, role); the password is handed over in person. Disable and re-enable there too; a disabled account is refused on its next action. Full procedure: [AUTH.md](AUTH.md#creating-employee-accounts), [ADMIN.md](ADMIN.md#adding-an-employee).
+- **Employees:** the owner creates the Auth account the same way, then links it in `/admin/angajati` → "Adaugă un angajat" (email, display name, role); the password is handed over in person. Disable and re-enable there too; a disabled account is refused on its next action. **Warning:** disabling does not block the Supabase Auth account. Ban it the same day (Authentication → Users → the user → **Ban user**): otherwise the person can still sign in to Supabase and set a new Auth password through its API (with no rights in the app or the database). To re-enable, unban first. Full procedure: [AUTH.md](AUTH.md#creating-employee-accounts), [ADMIN.md](ADMIN.md#adding-an-employee).
 
 ## 10. Integration tests against amici-dev
 
@@ -186,20 +198,20 @@ Nothing turns an Auth account into staff automatically: an employee row is requi
 | `tests/integration/supabase-auth.test.ts` | `SUPABASE_SECRET_KEY` | staff and owner password sign-in, wrong password, anonymous denied, staff vs owner rights, disabled employee refused, no self-promotion, no direct writes | nothing (deletes its users) |
 | `tests/integration/owner-staff.test.ts` | `SUPABASE_SECRET_KEY` | program draft → rules → reward → approve and activate, staff kept out of owner functions, QR preview without token, two simultaneous stamps with one key, redemption and its log, disable/re-enable, employee linking, customer lookup without token, analytics for today, audit trail, owner QR change (old code refused, one a minute), block/unblock (reason, no stamps while blocked, balance kept, history), final cleanup check | "IT <run>" employees (disabled and banned), one test customer and its ledger; program left **paused** with test rules |
 | `tests/integration/hosted-schema.test.ts` | `SUPABASE_DB_URL` | section 4 on the real roles: function rights, `search_path`, owner, RLS and policies, table grants, QR column, hook grant; migrations 100 → 1300 present (and, if applied with the CLI, recorded in file order) | nothing (read-only session) |
-| `tests/integration/password-recovery.test.ts` | `SUPABASE_SECRET_KEY` | staff recovery token (from the Admin API `generateLink`, no email sent) → session → new password; old password refused, token single-use, made-up token refused, disabled employee gets no staff rights | nothing (deletes its employee) |
+| `tests/integration/password-recovery.test.ts` | `SUPABASE_SECRET_KEY` | staff recovery token (from the Admin API `generateLink`, no email sent) → session → new password; old password refused, other sessions ended, token single-use, made-up token refused; the `amr` a recovery and a password session carry (the app's check relies on it); "Require current password when updating" ON (normal session refused without the current password, recovery session accepted); its documented limit (an account with no password sets one from an OTP session); disabled employee gets no staff rights, a ban stops the recovery link | nothing (deletes its two users) |
 
 - [ ] amici-dev configured through section 9 (CAPTCHA off), migrations applied once.
 - [ ] `.env.local` filled from section 2 with amici-dev values.
 - [ ] On GitHub, the same suites run from the manual workflow `Hosted Supabase tests` with the `amici-dev` environment secrets ([GITHUB.md](GITHUB.md#3-hosted-test-secrets-amici-dev-environment)).
 - [ ] `npm run test:integration`. Without the variables it **fails** and names what is missing (it never passes empty). In `npm test` the same suites show as skipped with the reason in their names.
-- [ ] Expect 42 hosted tests: customer 10, staff/owner sign-in 9, owner and staff 13, database 7, password recovery 3. Every one needs the project; none is mocked.
+- [ ] Expect 47 hosted tests: customer 10, staff/owner sign-in 9, owner and staff 13, database 7, password recovery 8 (one of them fails until "Require current password when updating" is ON: section 5). Every one needs the project; none is mocked.
 - [ ] Never against amici-prod. Record the result and date in `docs/CUSTOMER.md` ("Known limitations"); until then the status line at the top stands.
 - [ ] Before the owner configures the real program on amici-dev for demos, remember the test program values are fixtures: the owner replaces them in `/admin/program` (pause → back to draft → edit → approve).
 
 ## 11. Production
 
 - [ ] Create amici-prod only after section 10 passes on amici-dev. Repeat sections 3–9 on it (no test phone numbers, no test data, no `seed.sql`).
-- [ ] Vercel Production environment: only the two `NEXT_PUBLIC_` variables of amici-prod. No secret key, no database URL. Preview environment keeps amici-dev.
+- [ ] Vercel Production environment: only the two `NEXT_PUBLIC_` variables of amici-prod and `RECOVERY_PROOF_SECRET` (its own value, section 2). No secret key, no database URL. Preview environment keeps amici-dev (with its own `RECOVERY_PROOF_SECRET`).
 - [ ] Vercel region `fra1`, same as the database.
 - [ ] Content-Security-Policy: `connect-src` gets the Supabase origin from `NEXT_PUBLIC_SUPABASE_URL`, which Next.js writes into the build (proxy and `next.config.ts`), so set the variable before the build (a change needs a redeploy). Pages are rendered per request (CSP nonce), so check the Vercel function usage after launch. After deploy, check the response header names the amici-prod origin, and sign in once by SMS and once as staff with the browser console open: no CSP errors. Same check on amici-dev during section 10.
 - [ ] Site URL = production domain. CAPTCHA on (section 8) before announcing sign-up publicly.

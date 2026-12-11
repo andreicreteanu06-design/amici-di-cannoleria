@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTHENTICATED_API, executableBy } from "./catalog";
-import { createActiveProgram, createCard, createEmployee, freshDb, insertTx, type Db } from "./helpers";
+import { createActiveProgram, createCard, createEmployee, freshDb, insertTx, jwtClaims, type Db } from "./helpers";
 
 let db: Db;
 beforeEach(async () => {
@@ -61,7 +61,7 @@ describe("employee identity comes from the session, not the client", () => {
     await createActiveProgram(db);
     const { qrToken } = await createCard(db);
     const staff = await createEmployee(db, "staff");
-    const forged = { sub: staff.authUid, role: "authenticated", user_role: "admin", app_metadata: { role: "admin" } };
+    const forged = { ...jwtClaims(staff.authUid), user_role: "admin", app_metadata: { role: "admin" } };
     const awarded = await withClaims(forged, "select public.award_stamp($1, gen_random_uuid(), null, null) as r", [qrToken]);
     await expect(
       withClaims(forged, "select public.reverse_stamp_transaction($1, 'x', gen_random_uuid())", [awarded[0].r.transaction_id]),
@@ -74,7 +74,7 @@ describe("employee identity comes from the session, not the client", () => {
     await insertTx(db, cardId, programId, "earn", 1);
     const a = await createEmployee(db, "staff");
     await createEmployee(db, "staff");
-    const claims = { sub: a.authUid, role: "authenticated" };
+    const claims = jwtClaims(a.authUid);
     await withClaims(claims, "select public.award_stamp($1, gen_random_uuid(), null, null)", [qrToken]);
     await withClaims(claims, "select public.redeem_reward($1, $2, gen_random_uuid())", [qrToken, rewardId]);
     const { rows } = await db.pool.query(
@@ -87,7 +87,7 @@ describe("employee identity comes from the session, not the client", () => {
     await createActiveProgram(db);
     const { qrToken } = await createCard(db);
     await expect(
-      withClaims({ sub: randomUUID(), role: "authenticated" }, "select public.award_stamp($1, gen_random_uuid(), null, null)", [
+      withClaims(jwtClaims(randomUUID()), "select public.award_stamp($1, gen_random_uuid(), null, null)", [
         qrToken,
       ]),
     ).rejects.toThrow(/not_authorized/);
@@ -97,7 +97,7 @@ describe("employee identity comes from the session, not the client", () => {
 describe("employees cannot change who they are", () => {
   it("denies inserting, promoting or re-enabling employee accounts", async () => {
     const staff = await createEmployee(db, "staff");
-    const claims = { sub: staff.authUid, role: "authenticated" };
+    const claims = jwtClaims(staff.authUid);
     await expect(withClaims(claims, "update public.employees set role = 'admin' where auth_user_id = $1", [staff.authUid])).rejects.toThrow(
       /permission denied/,
     );
@@ -109,7 +109,7 @@ describe("employees cannot change who they are", () => {
 
   it("hides the employee list from signed-in users who are not employees", async () => {
     await createEmployee(db, "admin");
-    expect(await withClaims({ sub: randomUUID(), role: "authenticated" }, "select * from public.employees")).toEqual([]);
+    expect(await withClaims(jwtClaims(randomUUID()), "select * from public.employees")).toEqual([]);
   });
 });
 
@@ -119,7 +119,7 @@ describe("inactive employees", () => {
     const { qrToken, cardId } = await createCard(db);
     const txId = await insertTx(db, cardId, programId, "earn", 2);
     const owner = await createEmployee(db, "admin", "disabled");
-    const claims = { sub: owner.authUid, role: "authenticated" };
+    const claims = jwtClaims(owner.authUid);
     await expect(withClaims(claims, "select public.award_stamp($1, gen_random_uuid(), null, null)", [qrToken])).rejects.toThrow(
       /not_authorized/,
     );
@@ -135,7 +135,7 @@ describe("inactive employees", () => {
     await createActiveProgram(db);
     const { qrToken } = await createCard(db);
     const staff = await createEmployee(db, "staff");
-    const claims = { sub: staff.authUid, role: "authenticated" };
+    const claims = jwtClaims(staff.authUid);
     await withClaims(claims, "select public.award_stamp($1, gen_random_uuid(), null, null)", [qrToken]);
     await db.pool.query("update public.employees set status = 'disabled' where id = $1", [staff.employeeId]);
     await expect(withClaims(claims, "select public.award_stamp($1, gen_random_uuid(), null, null)", [qrToken])).rejects.toThrow(

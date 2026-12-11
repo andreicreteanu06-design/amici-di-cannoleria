@@ -31,7 +31,7 @@ function fakeSupabase(opts: { sub?: string; claims?: Record<string, unknown>; em
     calls,
     auth: {
       getClaims: async () =>
-        opts.sub ? { data: { claims: { sub: opts.sub, ...opts.claims } }, error: null } : { data: null, error: null },
+        opts.sub ? { data: { claims: { sub: opts.sub, amr: [{ method: "password", timestamp: Math.floor(Date.now() / 1000) - 60 }], ...opts.claims } }, error: null } : { data: null, error: null },
       signInWithPassword: async () =>
         opts.badPassword
           ? { data: { user: null, session: null }, error: { message: "Invalid login credentials" } }

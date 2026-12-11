@@ -22,7 +22,7 @@ src/
     page.tsx                  Public landing page (customers; no links to staff pages)
     inscriere/, card/         Customer registration, card, sign-in (intrare/), profile (profil/), suspended (suspendat/)
     login/                    Staff sign-in, password reset (resetare/), new password (parola-noua/)
-    auth/confirm/route.ts     Password-recovery link: verifies the token on the server
+    auth/confirm/             Password-recovery link: "Continuă" page; the token (in the #fragment) is verified only by that POST
     staff/                    Staff desk (staff + owner)
     admin/                    Owner dashboard (owner only)
     termeni/, confidentialitate/   Legal texts (placeholders until approved)
@@ -42,7 +42,7 @@ src/
     admin.ts, admin-actions.ts, admin-view.ts   Owner dashboard reads, actions, messages
     registration.ts, card-view.ts, qr-token.ts, ro.ts   Validation, card display, QR code parsing, Romanian plurals
 supabase/
-  migrations/                 SQL schema, RLS, functions (100 → 1300, see DATABASE.md)
+  migrations/                 SQL schema, RLS, functions (100 → 1400, see DATABASE.md)
   seed.sql                    Development-only data (draft program, no rules)
 public/                       brand/ logo, icons/ (provisional PWA icons), sw.js + offline.html
 tests/
@@ -67,7 +67,7 @@ docs/                         This file and AUTH, CUSTOMER, STAFF, ADMIN, DATABA
 | --- | --- |
 | Row Level Security on every table; SELECT-only policies for `authenticated`; nothing for `anon` | migrations 300, 400, 600 (checked by `tests/db/catalog.ts`) |
 | All writes through SECURITY DEFINER functions with a fixed `search_path`, owned by `postgres`, granted explicitly | every migration; `tests/db/migrations.test.ts` |
-| Role and active status read from the database on every call (`private.require_employee`, `private.current_customer_id`), never from the token | migrations 200, 400 |
+| Role and active status read from the database on every call (`private.require_employee`, `private.current_customer_id`), never from the token; staff and owner rights also need a password session (`amr`, migration 1400) | migrations 200, 400 |
 | QR token unreadable by API roles (column privilege); customers get only their own (`get_my_card`); rotation with a one-minute repeat guard | migrations 600, 1000 |
 | Append-only ledger, redemptions, consents and audit log (triggers block update/delete) | migration 100 |
 | Audit log for configuration, approvals, employee changes, customer views, blocks and QR changes | migrations 100, 200, 900, 1000 |

@@ -20,7 +20,7 @@ async function watchCsp(page: Page) {
   return async () => [...reports, ...(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp))];
 }
 
-const PUBLIC_PAGES = ["/", "/inscriere", "/card/intrare", "/login", "/login/resetare", "/termeni", "/confidentialitate"];
+const PUBLIC_PAGES = ["/", "/inscriere", "/card/intrare", "/login", "/login/resetare", "/auth/confirm", "/termeni", "/confidentialitate"];
 
 test("every public page sends the production CSP and loads without a CSP violation", async ({ page }) => {
   const violations = await watchCsp(page);
@@ -106,6 +106,49 @@ test("staff sign-in shows the expired-link message and leads to the password res
   await expect(page).toHaveURL(/\/login\/resetare$/);
   await expect(page.getByLabel("Emailul contului")).toBeVisible();
   await expect(page.getByRole("button", { name: "Trimite linkul" })).toBeVisible();
+});
+
+test("the recovery link opens on a Continue button and verifies nothing until it is pressed", async ({ page }) => {
+  const sent: string[] = [];
+  page.on("request", (r) => sent.push(`${r.method()} ${r.url()}`));
+  const response = await page.goto(`/auth/confirm#token_hash=${"a".repeat(56)}&type=recovery`);
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("button", { name: "Continuă" })).toBeVisible();
+  await expect(page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer");
+  await page.waitForLoadState("networkidle");
+  // A scanner that opens the link sends only this GET, without the token (it lives in the fragment).
+  expect(sent.filter((s) => s.includes("token_hash") || s.includes("/auth/v1/verify") || s.startsWith("POST"))).toEqual([]);
+  // The page reads the token once and removes it from the address bar and the history at once (L-1).
+  await expect(page).toHaveURL(/\/auth\/confirm$/);
+});
+
+test("Continue sends the token read from the fragment in the POST body only", async ({ page }) => {
+  const token = "b".repeat(56);
+  await page.goto(`/auth/confirm#token_hash=${token}&type=recovery`);
+  await expect(page).toHaveURL(/\/auth\/confirm$/);
+  // The POST is stopped in the browser: this test has no Supabase to verify the token against.
+  const posts: { url: string; body: string | null }[] = [];
+  await page.route("**/auth/confirm", (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    posts.push({ url: route.request().url(), body: route.request().postData() });
+    return route.abort();
+  });
+  await page.getByRole("button", { name: "Continuă" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0].url).not.toContain(token);
+  expect(posts[0].body).toContain(token);
+});
+
+test("pressing Continue without a valid token leads to the expired-link message", async ({ page }) => {
+  await page.goto("/auth/confirm");
+  await page.getByRole("button", { name: "Continuă" }).click();
+  await expect(page).toHaveURL(/\/login\?eroare=link$/);
+  await expect(page.getByRole("alert").filter({ hasText: "Linkul pentru parolă nouă nu mai este valabil" })).toBeVisible();
+});
+
+test("after a password change the sign-in page says to use the new password", async ({ page }) => {
+  await page.goto("/login?parola=schimbata");
+  await expect(page.getByRole("status").filter({ hasText: "Parola a fost schimbată. Intră cu parola nouă." })).toBeVisible();
 });
 
 test("legal pages show their title and text version, still marked as placeholders", async ({ page }) => {

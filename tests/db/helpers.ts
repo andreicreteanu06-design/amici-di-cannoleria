@@ -29,16 +29,49 @@ export async function freshDb(): Promise<Db> {
   };
 }
 
+// ---------- JWT claims, shaped like the access tokens Supabase Auth issues ----------
+
+/** Pass as `amr` to leave the claim out of the token entirely. */
+export const NO_AMR = Symbol("no amr");
+export type Amr = unknown;
+
+const phoneUsers = new Set<string>();
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+/**
+ * How the account signs in, as Supabase records it in `amr` (most recent first): customers by phone OTP,
+ * everyone else (staff and owner) by email and password.
+ */
+export const signInAmr = (authUid: string): Amr =>
+  [{ method: phoneUsers.has(authUid) ? "otp" : "password", timestamp: nowSeconds() - 60 }];
+
+/** The claims PostgREST puts in request.jwt.claims for this user's access token. */
+export function jwtClaims(authUid: string, amr: Amr | typeof NO_AMR = signInAmr(authUid)): Record<string, unknown> {
+  const t = nowSeconds();
+  return {
+    aud: "authenticated",
+    sub: authUid,
+    role: "authenticated",
+    aal: "aal1",
+    session_id: randomUUID(),
+    is_anonymous: false,
+    iat: t,
+    exp: t + 3600,
+    ...(amr === NO_AMR ? {} : { amr }),
+  };
+}
+
 /**
  * Runs one statement as an API role, the way Supabase/PostgREST does:
  * SET LOCAL ROLE plus JWT claims, inside a transaction.
- * authUid = null runs as `anon`.
+ * authUid = null runs as `anon`. `amr` overrides how the session signed in.
  */
 export async function asUser<T = Record<string, unknown>>(
   db: Db,
   authUid: string | null,
   sql: string,
   params: unknown[] = [],
+  amr?: Amr | typeof NO_AMR,
 ): Promise<T[]> {
   const client = await db.pool.connect();
   try {
@@ -46,7 +79,7 @@ export async function asUser<T = Record<string, unknown>>(
     await client.query(`set local role ${authUid ? "authenticated" : "anon"}`);
     if (authUid) {
       await client.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ sub: authUid, role: "authenticated" }),
+        JSON.stringify(amr === undefined ? jwtClaims(authUid) : jwtClaims(authUid, amr)),
       ]);
     }
     const result = await client.query(sql, params);
@@ -68,7 +101,7 @@ export async function openTx(db: Db, authUid: string) {
   const client = await db.pool.connect();
   await client.query("begin");
   await client.query("set local role authenticated");
-  await client.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: authUid, role: "authenticated" })]);
+  await client.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(jwtClaims(authUid))]);
   return {
     query: (sql: string, params: unknown[] = []) => client.query(sql, params),
     commit: async () => {
@@ -213,6 +246,7 @@ export async function createPhoneUser(db: Db, opts: { phone?: string | null; ver
   customerPhoneCounter += 1;
   const phone = opts.phone === undefined ? `+4074${String(customerPhoneCounter).padStart(7, "0")}` : opts.phone;
   const authUid = randomUUID();
+  phoneUsers.add(authUid);
   await db.pool.query("insert into auth.users (id, phone, phone_confirmed_at) values ($1, $2, $3)", [
     authUid,
     phone?.replace(/^\+/, "") ?? null,

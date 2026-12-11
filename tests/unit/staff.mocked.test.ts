@@ -30,7 +30,7 @@ function fakeSupabase(opts: { sub?: string | null; employee?: boolean; rpcError?
   const client = {
     auth: {
       getClaims: async () =>
-        opts.sub === null ? { data: null, error: null } : { data: { claims: { sub: opts.sub ?? "user-1" } }, error: null },
+        opts.sub === null ? { data: null, error: null } : { data: { claims: { sub: opts.sub ?? "user-1", amr: [{ method: "password", timestamp: Math.floor(Date.now() / 1000) - 60 }] } }, error: null },
     },
     from: () => query,
     rpc: async (name: string, args: Record<string, unknown>) => {
