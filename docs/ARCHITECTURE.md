@@ -42,7 +42,7 @@ src/
     admin.ts, admin-actions.ts, admin-view.ts   Owner dashboard reads, actions, messages
     registration.ts, card-view.ts, qr-token.ts, ro.ts   Validation, card display, QR code parsing, Romanian plurals
 supabase/
-  migrations/                 SQL schema, RLS, functions (100 → 1400, see DATABASE.md)
+  migrations/                 SQL schema, RLS, functions (100 → 1500, see DATABASE.md)
   seed.sql                    Development-only data (draft program, no rules)
 public/                       brand/ logo, icons/ (provisional PWA icons), sw.js + offline.html
 tests/
