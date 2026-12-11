@@ -40,6 +40,23 @@ export async function requireCustomer(): Promise<Customer> {
   return customer;
 }
 
+/**
+ * Suspended-card page guard: only a blocked customer stays. Kept apart from requireCustomer, which
+ * grants the card and needs an active customer. Returns the customer's own current marketing choice
+ * and nothing else (no card, ledger or consent history); null when it cannot be read, so the page
+ * claims neither consent nor withdrawal.
+ */
+export async function requireSuspendedCustomer(): Promise<{ marketing: boolean | null }> {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims?.sub) redirect("/card/intrare");
+  const { data: status } = await supabase.rpc("my_customer_status");
+  if (status === "active") redirect("/card");
+  if (status !== "blocked") redirect("/inscriere?neinscris=1"); // no profile, staff, owner, anonymized
+  const { data: marketing, error } = await supabase.rpc("my_marketing_consent");
+  return { marketing: !error && typeof marketing === "boolean" ? marketing : null };
+}
+
 export type Transaction = { id: string; type: string; delta: number; created_at: string };
 export type Consent = { purpose: string; text_version: string; status: string; collection_method: string; created_at: string };
 

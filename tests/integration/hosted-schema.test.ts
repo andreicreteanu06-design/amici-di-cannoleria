@@ -78,7 +78,7 @@ describeHosted("database security shape after the migrations", ["SUPABASE_DB_URL
     expect(rows.map((r) => r.rolname)).toEqual(["supabase_auth_admin"]);
   });
 
-  it("has migrations 100 → 1400 applied, in file order where the Supabase CLI recorded them", async () => {
+  it("has migrations 100 → 1500 applied, in file order where the Supabase CLI recorded them", async () => {
     const local = readdirSync(join(process.cwd(), "supabase", "migrations")).filter((f) => f.endsWith(".sql")).map((f) => f.slice(0, 14)).sort();
     const { rows: history } = await q("select to_regclass('supabase_migrations.schema_migrations') is not null as present");
     if (history[0].present) {

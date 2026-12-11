@@ -8,7 +8,11 @@ const PURPOSES: Record<string, string> = {
   privacy_notice: "Nota de informare privind datele",
   marketing: "Oferte și noutăți",
 };
-const METHODS: Record<string, string> = { web_form: "formularul de înscriere", customer_profile: "pagina de profil" };
+const METHODS: Record<string, string> = {
+  web_form: "formularul de înscriere",
+  customer_profile: "pagina de profil",
+  customer_self_service: "contul tău",
+};
 const date = new Intl.DateTimeFormat("ro-RO", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Bucharest" });
 const day = new Intl.DateTimeFormat("ro-RO", { dateStyle: "long", timeZone: "Europe/Bucharest" });
 

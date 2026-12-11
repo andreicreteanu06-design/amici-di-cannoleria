@@ -24,12 +24,14 @@ Stored in `consents` (append-only: never updated or deleted) with `purpose`, `te
 | --- | --- | --- |
 | `program_terms` | Registration checkbox (one box with the privacy notice) | yes |
 | `privacy_notice` | Same checkbox: records that the notice was shown and read | yes |
-| `marketing` | Separate checkbox, **unchecked by default**; or the profile page | no |
+| `marketing` | Separate checkbox, **unchecked by default**; or the profile page. Withdrawal only: the suspended-card page | no |
 
 - Joining never implies marketing consent: the two are separate fields, separate rows and separate code paths, covered by tests.
 - Marketing can be withdrawn at any time on `/card/profil`; withdrawal adds a `revoked` row. The current state is the latest row; no row means no consent.
+- A customer blocked by the owner can still withdraw (never grant) on `/card/suspendat` (`withdraw_my_marketing_consent`, migration 1500). The row is recorded with `collection_method = 'customer_self_service'`, whatever the customer's status at that moment, so a customer unblocked while the page was open can still use it.
+- `collection_method` values in use: `web_form` (registration), `customer_profile` (profile page), `customer_self_service` (withdrawal from the suspended-card page). The column only checks the format; there is no list in the database.
 - Versions are currently `draft-2026-11`. The database decides them (`private.consent_text_versions`) and refuses any other version, so a caller cannot record a version it chose. When a text changes, update the version in that table and in `src/lib/registration.ts` (a test keeps them equal); new acceptances are recorded with the new version, older rows keep theirs.
-- Withdrawal never edits or deletes the earlier grant: it appends a `revoked` row. Update and delete on `consents` are blocked by a trigger, even for the database owner (tested). A customer can only change their own consent (`set_marketing_consent` uses the session, not an id).
+- Withdrawal never edits or deletes the earlier grant: it appends a `revoked` row. Update and delete on `consents` are blocked by a trigger, even for the database owner (tested). A customer can only change their own consent (`set_marketing_consent` and `withdraw_my_marketing_consent` use the session, not an id).
 - _[DE DECIS]_ Legal basis for each purpose (e.g. contract for the program, consent for marketing). Recording `privacy_notice` as "granted" only means it was acknowledged, not that processing relies on consent.
 
 ## Minimization and access
@@ -53,10 +55,26 @@ Stored in `consents` (append-only: never updated or deleted) with `purpose`, `te
 | Access | Customer sees profile, card, history and consents in the app; a full export is manual (SQL) |
 | Rectification | Manual by the owner; no self-service editing yet |
 | Erasure | Manual; no anonymization function yet (see below). **To be built and approved before launch.** |
-| Withdraw marketing consent | Self-service on `/card/profil` |
+| Withdraw marketing consent | Self-service on `/card/profil` (active customer, card blocked or not); on `/card/suspendat` for a blocked customer (withdrawal only) |
 | Objection, restriction, portability | Manual |
 
-The contact address for requests is a placeholder on `/card/profil`: _[DE COMPLETAT]_.
+The contact address for requests is a placeholder on `/card/profil`: _[DE COMPLETAT]_. The suspended-card page shows no contact address until a real one is configured.
+
+### Account and card states
+
+Three different states; they are not interchangeable. Technical behaviour (implemented and tested):
+
+| State | Who sets it | Marketing consent | Card, ledger, profile in the app |
+| --- | --- | --- | --- |
+| `customers.status = 'blocked'` (customer suspended) | The owner (`admin_set_customer_status`, reason required, audited); reversible | Can withdraw on `/card/suspendat`; cannot grant. A block does not change the consent rows | Nothing: the customer sees only `/card/suspendat` (no card, balance, history or consent history) |
+| `loyalty_cards.status = 'blocked'` (one card blocked, customer active) | No app function today (database only) | Grant and withdraw on `/card/profil`, as before | Profile and consent history visible; no stamps or rewards on that card |
+| `customers.status = 'anonymized'` | Nobody yet: planned for erasure (see below), no function exists | None in the app: the withdrawal function refuses, the current choice reads as unknown | Treated as no customer profile |
+
+To be confirmed by the owner or the legal advisor (not decided by the code):
+- _[DE DECIS]_ Whether a block should also stop marketing sends. Today it does not change consent; any future sending must check the latest `marketing` row and decide separately whether blocked customers are excluded.
+- _[DE VERIFICAT]_ Whether withdrawal from the suspended-card page is enough for a blocked customer, or whether they also need self-service access to a copy of their data (today: manual, checklist below).
+- _[DE DECIS]_ Whether anonymization must first record a marketing withdrawal for customers who had granted it.
+- _[DE DECIS]_ Stamps can expire by inactivity while a customer is blocked (the block does not pause expiry, unlike a program pause). The suspended-card page no longer says stamps are kept; decide what the customer should be told.
 
 ### Request handling checklist
 
@@ -80,8 +98,8 @@ For every request: log the date received, verify the requester, answer within th
 - [ ] Ledger rows are never edited; wrong stamps are fixed with a reversal (`reverse_stamp_transaction`).
 
 **Marketing consent withdrawal**
-- [ ] Self-service on `/card/profil` (appends `revoked`).
-- [ ] If received by other means: record it the same day. _[DE DECIS / DE CONSTRUIT]_: an owner function that appends a `revoked` row with `collection_method` such as `owner_request` (today only the customer can call `set_marketing_consent`; a direct SQL insert as owner is possible but not audited).
+- [ ] Self-service on `/card/profil`, or `/card/suspendat` for a blocked customer (appends `revoked`).
+- [ ] If received by other means: record it the same day. _[DE DECIS / DE CONSTRUIT]_: an owner function that appends a `revoked` row with `collection_method` such as `owner_request` (today only the customer can call `set_marketing_consent` or `withdraw_my_marketing_consent`; a direct SQL insert as owner is possible but not audited, and it would also skip the customer-row lock that keeps consent rows in order, DATABASE.md "Consent order").
 - [ ] Before any marketing send (future): check the latest `marketing` row, not a cached list.
 
 **Account deletion or anonymization**

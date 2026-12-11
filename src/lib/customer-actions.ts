@@ -62,6 +62,21 @@ export async function updateMarketingConsent(data: FormData) {
   redirect(error ? "/card/profil?eroare=1" : "/card/profil");
 }
 
+/**
+ * Withdraws marketing consent from the suspended-card page, for a blocked customer too (and for one
+ * unblocked while the page was open). Reads nothing from the form: withdraw_my_marketing_consent()
+ * takes no arguments, finds the customer from the session (auth.uid()) and can only withdraw.
+ * getCurrentCustomer is not used, since it finds active customers only.
+ */
+export async function withdrawMyMarketingConsent() {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims?.sub) redirect("/card/intrare");
+  const { error } = await supabase.rpc("withdraw_my_marketing_consent");
+  // A refusal (not_a_customer) and a failure look the same; the page then sends non-customers away.
+  redirect(error ? "/card/suspendat?eroare=1" : "/card/suspendat");
+}
+
 export async function signOutCustomer() {
   const supabase = await createClient();
   await supabase.auth.signOut();

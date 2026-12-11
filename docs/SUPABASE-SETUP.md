@@ -47,7 +47,7 @@ Sources: Supabase docs (rate limits, CAPTCHA, phone login, auth hooks, CLI), Ver
 
 ## 3. Apply the migrations
 
-Apply each file exactly once, in this order (100 → 1400). No extension is needed (`gen_random_uuid()` is built in).
+Apply each file exactly once, in this order (100 → 1500). No extension is needed (`gen_random_uuid()` is built in).
 
 | File | Adds |
 | --- | --- |
@@ -63,8 +63,9 @@ Apply each file exactly once, in this order (100 → 1400). No extension is need
 | `20261208001000_pre_pilot.sql` | QR rotation repeat guard, owner block/unblock and customer history, `my_customer_status` |
 | `20261208001100_owner_reversal.sql` | transaction ids in the owner's customer profile (for reversals) |
 | `20261209001200_staff_data_minimisation.sql` | staff no longer read the customer tables (owner only, own employee row for staff); check, limit (also under simultaneous calls) and audit for the phone lookup and the stamp by phone, refusals included; apply after the app (below) |
-| `20261211001400_password_session_guard.sql` | staff and owner rights only for a password session (`amr`): a recovery-link, magic-link or OTP session of an employee account is refused by every staff/owner function and policy; `current_user_is_active_employee()` for the password reset |
 | `20261210001300_expiry_reversal_integrity.sql` | ledger order (`seq`, card lock on every insert); approved expiry rules: last visit, a pause does not count, annulment with no balance effect after an expiry; new table `program_state_changes`. Rewrites `stamp_transactions` once to add `seq` and `source` (a short lock on the table: apply outside opening hours). If it stops with `ledger_order_unresolved`, nothing was applied: the error lists the cards whose order the data cannot rebuild; do not edit the ledger, send the list to the developer |
+| `20261211001400_password_session_guard.sql` | staff and owner rights only for a password session (`amr`): a recovery-link, magic-link or OTP session of an employee account is refused by every staff/owner function and policy; `current_user_is_active_employee()` for the password reset |
+| `20261211001500_blocked_customer_marketing_withdrawal.sql` | a blocked customer can withdraw marketing consent with their own session (`withdraw_my_marketing_consent`, `my_marketing_consent`); `set_marketing_consent` and `register_customer` lock the customer row and recheck the status before writing consent; apply after 1400 and together with the app that ships with it |
 
 **Deploy order for 1400:** apply the migration and deploy the app that ships with it together. Between the two, the staff password reset refuses every link (the new app needs `current_user_is_active_employee`, the old app reads the employee row, which 1400 hides from a recovery session); sign-in and the counter keep working. It fails closed either way.
 
@@ -197,7 +198,7 @@ Nothing turns an Auth account into staff automatically: an employee row is requi
 | `tests/integration/customer-otp.test.ts` | `SUPABASE_SECRET_KEY`, two test phones + codes | phone OTP as the browser does it, registration (idempotent), own card and QR only, no staff or owner functions, own status, change of own QR code only (repeat guard), consent and withdrawal, sign-out ends the session, hook refuses email/anonymous sign-up, two customers isolated | the two test-phone customers (consents are append-only); their QR codes change on each run |
 | `tests/integration/supabase-auth.test.ts` | `SUPABASE_SECRET_KEY` | staff and owner password sign-in, wrong password, anonymous denied, staff vs owner rights, disabled employee refused, no self-promotion, no direct writes | nothing (deletes its users) |
 | `tests/integration/owner-staff.test.ts` | `SUPABASE_SECRET_KEY` | program draft → rules → reward → approve and activate, staff kept out of owner functions, QR preview without token, two simultaneous stamps with one key, redemption and its log, disable/re-enable, employee linking, customer lookup without token, analytics for today, audit trail, owner QR change (old code refused, one a minute), block/unblock (reason, no stamps while blocked, balance kept, history), final cleanup check | "IT <run>" employees (disabled and banned), one test customer and its ledger; program left **paused** with test rules |
-| `tests/integration/hosted-schema.test.ts` | `SUPABASE_DB_URL` | section 4 on the real roles: function rights, `search_path`, owner, RLS and policies, table grants, QR column, hook grant; migrations 100 → 1300 present (and, if applied with the CLI, recorded in file order) | nothing (read-only session) |
+| `tests/integration/hosted-schema.test.ts` | `SUPABASE_DB_URL` | section 4 on the real roles: function rights, `search_path`, owner, RLS and policies, table grants, QR column, hook grant; migrations 100 → 1500 present (and, if applied with the CLI, recorded in file order) | nothing (read-only session) |
 | `tests/integration/password-recovery.test.ts` | `SUPABASE_SECRET_KEY` | staff recovery token (from the Admin API `generateLink`, no email sent) → session → new password; old password refused, other sessions ended, token single-use, made-up token refused; the `amr` a recovery and a password session carry (the app's check relies on it); "Require current password when updating" ON (normal session refused without the current password, recovery session accepted); its documented limit (an account with no password sets one from an OTP session); disabled employee gets no staff rights, a ban stops the recovery link | nothing (deletes its two users) |
 
 - [ ] amici-dev configured through section 9 (CAPTCHA off), migrations applied once.
