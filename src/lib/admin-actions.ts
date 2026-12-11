@@ -262,15 +262,17 @@ export async function reverseTransaction(input: z.input<typeof ReversalInput>): 
 const EmployeeRef = z.object({ employeeId: z.uuid() });
 
 /**
- * Sends Supabase's password-reset email to an employee. The address is the one stored for that
- * employee (never sent by the browser); the owner never sees or sets the password.
+ * Sends Supabase's password-reset email to an active employee. Owner only; the address is the one stored
+ * for that employee (never sent by the browser); the owner never sees or sets the password.
  */
 export async function sendEmployeePasswordReset(input: z.input<typeof EmployeeRef>): Promise<AdminResult> {
+  const supabase = await ownerClient();
   const parsed = EmployeeRef.safeParse(input);
   if (!parsed.success) return fail("employee_not_found");
-  const supabase = await ownerClient();
   const { data } = await supabase.rpc("admin_list_employees");
-  const email = (data as AdminEmployee[] | null)?.find((e) => e.id === parsed.data.employeeId)?.email;
+  const employee = (data as AdminEmployee[] | null)?.find((e) => e.id === parsed.data.employeeId);
+  if (employee?.status === "disabled") return fail("employee_disabled");
+  const email = employee?.email;
   if (!email) return fail("employee_not_found");
   const { error } = await supabase.auth.resetPasswordForEmail(email);
   if (error) return fail("reset_failed");

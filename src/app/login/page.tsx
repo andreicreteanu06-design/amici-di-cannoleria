@@ -22,7 +22,14 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
 }
 
 async function LinkNotice({ searchParams }: { searchParams: PageProps<"/login">["searchParams"] }) {
-  const { eroare } = await searchParams;
+  const { eroare, parola } = await searchParams;
+  if (parola === "schimbata") {
+    return (
+      <p role="status" className="rounded-2xl bg-accent/15 p-4">
+        Parola a fost schimbată. Intră cu parola nouă.
+      </p>
+    );
+  }
   if (eroare !== "link") return null;
   return (
     <p role="alert" className="rounded-2xl bg-red-50 p-4 text-red-900">

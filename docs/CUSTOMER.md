@@ -47,7 +47,7 @@ code step ── verifyOtp(phone, code, 'sms') ──► Supabase session cookie
 
 - Customers are Supabase Auth users created by **phone OTP**; employees are email/password users. Both use the same Supabase session cookie, but rights come only from the database:
   - customer = `customers.auth_user_id = auth.uid()` and `status = 'active'` (`private.current_customer_id()`);
-  - employee = an active `employees` row (`private.is_employee()`, unchanged).
+  - employee = an active `employees` row and a password session (`private.is_employee()`; the password-session check was added in migration 1400, customer checks are unchanged).
 - `register_customer` refuses any Auth user that has an `employees` row, so one account is never both.
 - Customer pages use `requireCustomer()` (`src/lib/customer.ts`): no session → `/card/intrare`; session without an active customer → `/inscriere`. `src/proxy.ts` also redirects `/card`, `/card/profil`, `/inscriere/gata` to `/card/intrare` without a session (optimistic only).
 - A customer opening `/staff` or `/admin` has no employee row → redirected to `/login`.

@@ -29,7 +29,7 @@ describe("migration files", () => {
 });
 
 describe("privileges after all migrations", () => {
-  it("contain every migration 100 → 1300 (the marker check the hosted test reuses)", async () => {
+  it("contain every migration 100 → 1400 (the marker check the hosted test reuses)", async () => {
     expect(await migrationMarkers(q())).toEqual(ALL_MIGRATIONS_APPLIED);
   });
 

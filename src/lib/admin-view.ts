@@ -146,6 +146,7 @@ const MESSAGES: Record<string, string> = {
   employee_needs_email_account: "Contul nu are email. Angajații intră cu email și parolă.",
   employee_is_customer: "Acest cont aparține unui client și nu poate deveni cont de angajat.",
   employee_not_found: "Angajatul nu mai există. Reîncarcă pagina.",
+  employee_disabled: "Angajatul este dezactivat. Reactivează-l întâi, apoi trimite linkul.",
   cannot_disable_self: "Nu îți poți dezactiva propriul cont.",
   invalid_filter: "Căutarea e prea lungă sau filtrul nu e valid.",
   customer_not_found: "Clientul nu există.",

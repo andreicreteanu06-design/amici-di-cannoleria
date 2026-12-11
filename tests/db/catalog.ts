@@ -31,6 +31,7 @@ export const AUTHENTICATED_API = [
   "public.award_stamp",
   "public.award_stamp_by_phone",
   "public.calculate_stamp_balance",
+  "public.current_user_is_active_employee",
   "public.get_my_card",
   "public.my_customer_status",
   "public.redeem_reward",
@@ -129,10 +130,10 @@ export async function tablesWithoutRls(q: Query): Promise<string[]> {
   return names(rows, "relname");
 }
 
-/** One object only each migration 100 → 1300 creates or changes; all true once every file was applied. */
+/** One object only each migration 100 → 1400 creates or changes; all true once every file was applied. */
 export const ALL_MIGRATIONS_APPLIED = {
   m100: true, m200: true, m300: true, m400: true, m500: true, m600: true, m700: true, m800: true, m900: true, m1000: true, m1100: true, m1200: true,
-  m1300: true,
+  m1300: true, m1400: true,
 };
 
 export async function migrationMarkers(q: Query) {
@@ -150,6 +151,8 @@ export async function migrationMarkers(q: Query) {
       coalesce((select prosrc like '%''id'', t.id,%' from pg_proc where oid = to_regprocedure('public.admin_customer_detail(uuid)')), false) as m1100,
       coalesce((select prosrc like '%lookup_rate_limited%' from pg_proc where oid = to_regprocedure('public.award_stamp_by_phone(text, uuid, numeric)')), false)
         and exists (select 1 from pg_policies where schemaname = 'public' and policyname = 'customers_read' and qual like '%is_admin%') as m1200,
-      to_regclass('public.program_state_changes') is not null as m1300`);
+      to_regclass('public.program_state_changes') is not null as m1300,
+      to_regprocedure('public.current_user_is_active_employee()') is not null
+        and coalesce((select prosrc like '%is_password_session%' from pg_proc where oid = to_regprocedure('private.require_employee(text[])')), false) as m1400`);
   return rows[0];
 }

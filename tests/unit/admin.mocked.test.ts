@@ -44,7 +44,7 @@ function fakeSupabase(opts: { sub?: string | null; role?: "admin" | "staff" | nu
     maybeSingle: async () => ({ data: opts.cardId === null ? null : { id: opts.cardId ?? "card-1" }, error: null }),
   };
   vi.mocked(createClient).mockResolvedValue({
-    auth: { getClaims: async () => (opts.sub === null ? { data: null, error: null } : { data: { claims: { sub: "user-1" } }, error: null }) },
+    auth: { getClaims: async () => (opts.sub === null ? { data: null, error: null } : { data: { claims: { sub: "user-1", amr: [{ method: "password", timestamp: Math.floor(Date.now() / 1000) - 60 }] } }, error: null }) },
     from: (table: string) =>
       table === "loyalty_cards"
         ? { select: () => cardQuery, eq: () => cardQuery }

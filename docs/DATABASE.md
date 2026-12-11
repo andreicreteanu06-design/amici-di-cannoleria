@@ -135,6 +135,8 @@ The order is checked, not trusted to the sequence: the trigger compares the new 
 | active `admin` (owner) | all of `employees`, `customers`, `loyalty_cards` (except `qr_token`), `stamp_transactions`, `reward_redemptions`, `referrals`, the staff tables above, plus `consents`, `audit_logs` | the above plus `reverse_stamp_transaction`, `rotate_card_qr_token` (any card) and the `admin_*` functions (ADMIN.md) |
 | `service_role` (secret key) | everything, bypasses RLS | all; the ledger functions still need an employee session |
 
+**Staff and owner rows above need a password session** (migration 1400, HIGH-03): `private.require_employee`, `private.is_employee` and `private.is_admin`, and through them every staff and owner function and policy including the employee's own row, also check `private.is_password_session()`: the most recent entry of the access token's `amr` claim (latest timestamp, not list order; every entry with it) must be `password`, and a missing or malformed claim is refused. A session opened by a recovery link, a magic link or an OTP for an employee account therefore gets the "not an employee" row. Customer functions and policies use `current_customer_id()` and accept the customer's SMS session (`amr` `otp`) as before. For the recovery flow, `public.current_user_is_active_employee()` answers only true/false for the caller. MFA/TOTP for staff is not supported by this rule yet: a session whose last step is an MFA factor is refused ([AUTH.md](AUTH.md#password-reset-phase-8a-hardened-in-high-03)).
+
 The ledger functions are `SECURITY DEFINER` and identify the caller with `auth.uid()`. The server must call them with the employee's own Supabase session (`lib/supabase/server.ts`), not the secret key. RLS helpers live in the `private` schema, which the Supabase API does not expose.
 
 ## Not in Phase 2 (decided later)
@@ -149,7 +151,7 @@ The ledger functions are `SECURITY DEFINER` and identify the caller with `auth.u
 npm test
 ```
 
-Runs `tests/db/*.test.ts` (and the unit tests) with Vitest against a real PostgreSQL 17 server started from the `embedded-postgres` package (data in `.pgdata-test/`, deleted afterwards). `tests/db/supabase-stub.sql` recreates what Supabase provides (API roles, `auth.uid()`, default privileges) so RLS and grants are tested as they will run. Each test gets a fresh copy of the migrated database.
+Runs `tests/db/*.test.ts` (and the unit tests) with Vitest against a real PostgreSQL 17 server started from the `embedded-postgres` package (data in `.pgdata-test/`, deleted afterwards). `tests/db/supabase-stub.sql` recreates what Supabase provides (API roles, `auth.uid()`, `auth.jwt()`, default privileges) so RLS and grants are tested as they will run. Each test gets a fresh copy of the migrated database.
 
 Not covered by the local tests: Supabase-specific behaviour beyond the stub (PostgREST, real JWTs). Run the migrations on a Supabase development project before going live.
 
