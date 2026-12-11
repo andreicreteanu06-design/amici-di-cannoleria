@@ -16,6 +16,12 @@ export default function TermsPage() {
           Textul final trebuie să descrie cel puțin: cine organizează programul, cum se acordă și se folosesc ștampilele,
           recompensele și valabilitatea lor, cum se pot schimba regulile și cum se încheie participarea.
         </p>
+        <p className="mt-2 text-sm">
+          Reguli aprobate de inclus (docs/DATABASE.md, „Expiry and reversals”): ștampilele expiră doar după zile cu programul activ, fără
+          vizită; cât programul e în pauză nu expiră nimic, iar un sold expirat înainte de pauză rămâne expirat; o perioadă de expirare
+          schimbată în pauză se aplică de la repornire; o zi înseamnă 24 de ore de la vizită; o operație greșită anulată după expirarea
+          soldului nu mai schimbă soldul.
+        </p>
       </div>
     </CustomerShell>
   );

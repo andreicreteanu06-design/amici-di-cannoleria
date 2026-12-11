@@ -15,7 +15,7 @@ const FIELDS: Field[] = [
   { name: "stamp_threshold", label: "Ștampile pentru card complet", hint: "Obligatoriu pentru activare. Clientul vede progresul față de acest număr.", suffix: "ștampile", inputMode: "numeric", max: 100 },
   { name: "min_receipt_amount", label: "Suma minimă pe bon", hint: "Gol = orice bon primește ștampilă.", suffix: "lei", inputMode: "decimal", max: 100000 },
   { name: "min_minutes", label: "Timp minim între două ștampile", hint: "Gol = fără limită. Protejează de ștampile repetate la aceeași vizită.", suffix: "minute", inputMode: "numeric", max: 1440 },
-  { name: "expiry_days", label: "Expirarea ștampilelor", hint: "Gol = nu expiră. Altfel, soldul expiră după atâtea zile fără vizită.", suffix: "zile", inputMode: "numeric", max: 3650 },
+  { name: "expiry_days", label: "Expirarea ștampilelor", hint: "Gol = nu expiră. Altfel, soldul expiră după atâtea zile fără vizită. Zilele cu programul oprit nu se numără.", suffix: "zile", inputMode: "numeric", max: 3650 },
   { name: "signup_bonus", label: "Ștampile cadou la înscriere", hint: "Gol = fără bonus. Trebuie să fie mai puține decât pentru card complet.", suffix: "ștampile", inputMode: "numeric", max: 100 },
 ];
 
@@ -122,14 +122,14 @@ const CONFIRM: Record<Action, { title: string; body: string; cta: string; tone: 
   },
   pause: {
     title: "Pui programul pe pauză?",
-    body: "Personalul nu mai poate da ștampile sau recompense până îl reiei. Clienții își păstrează ștampilele.",
+    body: "Personalul nu mai poate da ștampile sau recompense până îl reiei. Clienții își păstrează ștampilele, iar zilele de pauză nu se numără la expirare.",
     cta: "Pune pe pauză",
     tone: "danger",
   },
   resume: { title: "Reiei programul?", body: "Personalul poate da din nou ștampile și recompense după regulile aprobate.", cta: "Reia programul", tone: "primary" },
   to_draft: {
     title: "Treci programul în ciornă?",
-    body: "Aprobarea se anulează. Poți schimba regulile și recompensele, apoi trebuie să le aprobi din nou ca programul să pornească.",
+    body: "Aprobarea se anulează. Poți schimba regulile și recompensele, apoi trebuie să le aprobi din nou ca programul să pornească. O expirare nouă se aplică soldurilor încă valabile de la repornire, întreagă, nu de la ultima lor vizită.",
     cta: "Trece în ciornă",
     tone: "danger",
   },

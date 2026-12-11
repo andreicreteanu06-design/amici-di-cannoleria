@@ -15,8 +15,8 @@ import {
   createReward,
   freshDb,
   insertTx,
+  lockWaiters,
   openTx,
-  stateAfter,
   type Db,
 } from "./helpers";
 
@@ -324,6 +324,7 @@ describe("phone lookups under simultaneous requests and failures (migration 1200
     await useLookups(staff.employeeId, 29);
     const first = await openTx(db, staff.authUid);
     expect((await first.query(BY_PHONE, [a.phone, randomUUID(), null])).rows[0].r).toMatchObject({ stamps_awarded: 1 });
+    const firstPid = (await first.query("select pg_backend_pid() as pid")).rows[0].pid as number;
     const others = await Promise.all([openTx(db, staff.authUid), openTx(db, staff.authUid), openTx(db, staff.authUid)]);
     // Each commits as soon as its call returns, as PostgREST does: a refusal no longer aborts the
     // transaction, so the lock is released at commit.
@@ -334,7 +335,7 @@ describe("phone lookups under simultaneous requests and failures (migration 1200
       run(others[1], BY_PHONE, [a.phone, randomUUID(), null]),
       run(others[2], FIND, [a.phone]),
     ];
-    expect(await Promise.all(calls.map((call) => stateAfter(call, 300)))).toEqual(["pending", "pending", "pending"]);
+    await lockWaiters(db, 3, { blockedBy: firstPid }); // all three wait for the first call's lock
     await first.commit();
     expect(await Promise.all(calls)).toEqual(Array(3).fill({ error: "lookup_rate_limited" }));
     expect(await lookupsBy(staff.employeeId)).toBe(30);
@@ -403,12 +404,23 @@ describe("phone lookups under simultaneous requests and failures (migration 1200
     const a = await createRegisteredCustomer(db);
     const open = await openTx(db, ana.authUid);
     await open.query(FIND, [a.phone]);
-    const states = await Promise.all([
-      stateAfter(asUser(db, ion.authUid, FIND, [a.phone]), 1000),
-      stateAfter(asUser(db, ion.authUid, BY_PHONE, [a.phone, randomUUID(), null]), 1000),
-    ]);
-    await open.commit();
-    expect(states).toEqual(["fulfilled", "fulfilled"]);
+    const anaPid = (await open.query("select pg_backend_pid() as pid")).rows[0].pid as number;
+    // Ion's two calls finish while Ana's transaction is open. Checked until they do: a call waiting for Ana's lock
+    // fails the test at once, a slow machine only means more rounds (Ion's calls may wait for each other).
+    let settled = false;
+    const calls = Promise.all([
+      asUser(db, ion.authUid, FIND, [a.phone]),
+      asUser(db, ion.authUid, BY_PHONE, [a.phone, randomUUID(), null]),
+    ]).finally(() => (settled = true));
+    try {
+      while (!settled) {
+        expect(await count(db, "select 1 from pg_stat_activity where datname = current_database() and $1 = any(pg_blocking_pids(pid))", [anaPid])).toBe(0);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    } finally {
+      await open.commit();
+    }
+    await calls;
   });
 
   it("keeps the lookup row and writes no partial stamp when award_stamp fails with a numeric overflow", async () => {
@@ -450,7 +462,7 @@ describe("phone lookups under simultaneous requests and failures (migration 1200
     await first.query(BY_PHONE, [b.phone, shared, null]);
     const second = await openTx(db, ion.authUid);
     const call = second.query(BY_PHONE, [c.phone, shared, null]).then((r) => r.rows[0].r);
-    expect(await stateAfter(call, 300)).toBe("pending");
+    await lockWaiters(db, 1);
     await first.commit();
     expect(await call).toEqual({ error: "stamp_failed" });
     await second.commit();

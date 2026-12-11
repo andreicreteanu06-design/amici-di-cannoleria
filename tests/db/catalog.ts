@@ -7,7 +7,9 @@ type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string,
 
 /** Everything a signed-in user may execute: the ledger, customer, staff and owner APIs and the RLS helpers. */
 export const AUTHENTICATED_API = [
+  "private.card_last_visit",
   "private.current_customer_id",
+  "private.inactivity_expired",
   "private.is_admin",
   "private.is_employee",
   "public.admin_analytics",
@@ -53,6 +55,7 @@ export const POLICIES = [
   "loyalty_programs.loyalty_programs_read",
   "loyalty_programs.loyalty_programs_read_live",
   "offers.offers_read",
+  "program_state_changes.program_state_changes_read",
   "referrals.referrals_read",
   "reward_redemptions.reward_redemptions_read",
   "rewards.rewards_read",
@@ -126,9 +129,10 @@ export async function tablesWithoutRls(q: Query): Promise<string[]> {
   return names(rows, "relname");
 }
 
-/** One object only each migration 100 → 1200 creates or changes; all true once every file was applied. */
+/** One object only each migration 100 → 1300 creates or changes; all true once every file was applied. */
 export const ALL_MIGRATIONS_APPLIED = {
   m100: true, m200: true, m300: true, m400: true, m500: true, m600: true, m700: true, m800: true, m900: true, m1000: true, m1100: true, m1200: true,
+  m1300: true,
 };
 
 export async function migrationMarkers(q: Query) {
@@ -145,6 +149,7 @@ export async function migrationMarkers(q: Query) {
       coalesce((select prosrc like '%rotation_too_soon%' from pg_proc where oid = to_regprocedure('public.rotate_card_qr_token(uuid)')), false) as m1000,
       coalesce((select prosrc like '%''id'', t.id,%' from pg_proc where oid = to_regprocedure('public.admin_customer_detail(uuid)')), false) as m1100,
       coalesce((select prosrc like '%lookup_rate_limited%' from pg_proc where oid = to_regprocedure('public.award_stamp_by_phone(text, uuid, numeric)')), false)
-        and exists (select 1 from pg_policies where schemaname = 'public' and policyname = 'customers_read' and qual like '%is_admin%') as m1200`);
+        and exists (select 1 from pg_policies where schemaname = 'public' and policyname = 'customers_read' and qual like '%is_admin%') as m1200,
+      to_regclass('public.program_state_changes') is not null as m1300`);
   return rows[0];
 }

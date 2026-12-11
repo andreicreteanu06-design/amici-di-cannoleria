@@ -84,7 +84,8 @@ They are added to the employee policies (Postgres OR-s permissive policies), so 
 
 - All numbers come from the database with the customer's own session: card and balance from `get_my_card()`, threshold and expiry from the live program, rewards from `rewards`. Nothing is hardcoded (`src/lib/card-view.ts`).
 - No live program (draft): "Programul de fidelitate se pregătește…", no progress, no rewards.
-- Paused: balance shown, rewards never marked available.
+- Paused: balance shown, rewards never marked available, and „Programul Amici di Cannoleria e în pauză. Ștampilele tale rămân pe card și nu expiră cât durează pauza.” (the pause does not count towards the expiry, migration 1300). An expiry period of N days means N × 24 hours of live time from the last visit, not calendar days.
+- History („Vizitele tale”): the last 10 ledger rows in the order they were written; a correction that changed no balance reads „Corecție fără efect asupra soldului”, amount 0.
 - Active: progress `balance / stamp_threshold`, rewards marked available only when the balance covers them and they are inside their validity window. Redemption still happens only at the counter, by an employee.
 
 **Layout (2026-11-28, premium pass).** The card page is a Wallet-style stack: the graphite stamp card in front (count, stamp grid in balanced rows, the next reward from the database), the QR card and the rewards card tucked below as strips. Tapping a strip raises that card with a view transition (instant under reduced motion) and moves focus to it. When a reward is ready, the card's bottom line turns orange. The QR card shows the holder's name, the card number and "Valabil doar la Cannoleria Titulescu".

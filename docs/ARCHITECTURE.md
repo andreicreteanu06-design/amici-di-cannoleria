@@ -42,7 +42,7 @@ src/
     admin.ts, admin-actions.ts, admin-view.ts   Owner dashboard reads, actions, messages
     registration.ts, card-view.ts, qr-token.ts, ro.ts   Validation, card display, QR code parsing, Romanian plurals
 supabase/
-  migrations/                 SQL schema, RLS, functions (100 → 1200, see DATABASE.md)
+  migrations/                 SQL schema, RLS, functions (100 → 1300, see DATABASE.md)
   seed.sql                    Development-only data (draft program, no rules)
 public/                       brand/ logo, icons/ (provisional PWA icons), sw.js + offline.html
 tests/
@@ -114,6 +114,7 @@ Supabase (EU region): Postgres + Auth        (not yet created: the client's acco
 | 8B.7 | Owner reverses a stamp or reward from the customer profile; `admin_customer_detail` returns transaction ids (1100) | done |
 | 8C | CSP stage 2: per-request nonce and `strict-dynamic` on every page; `cacheComponents` turned off (its prerendered shells cannot carry a nonce) | done |
 | Audit fix | Independent audit HIGH-01/HIGH-02: staff read no customer tables, only their own employee row; stamp by phone checked, limited (also under simultaneous requests) and audited like the phone lookup; every phone lookup and stamp audited and counted, refusals included, errors returned as codes (1200) | done |
+| Ledger integrity | Owner decisions D1–D3 (1300): which reversed operations count as a visit; a pause does not use up the expiry days; an operation older than the card's last expiry is annulled with no effect on the balance; ledger rows ordered by a number taken under the card lock and checked; each stamp keeps its source (QR, phone, unknown); stamps and rewards lock the live program, so a pause cannot pass one in progress | in review |
 | next | Real Supabase: project, migrations, Auth, SMS, hosted tests | waiting for the client's account |
 | later | Wallet passes, notifications, AI modules | not started |
 

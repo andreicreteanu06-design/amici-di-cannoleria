@@ -239,19 +239,24 @@ export async function rotateCustomerQr(input: z.input<typeof CustomerRef>): Prom
 const ReversalInput = z.object({ transactionId: z.uuid(), reason: z.string().trim().min(3).max(300), key: z.uuid() });
 
 /**
- * Reverses a stamp, signup bonus or reward with a reason. The database appends an opposite ledger row
- * (the original stays), refuses a second reversal, a reversal of a reversal and a negative balance, and
- * audits it. The browser keeps the same key until it gets an answer, so a retry or double click is one reversal.
+ * Reverses a stamp, signup bonus or reward with a reason. The database appends a reversal row (the original
+ * stays), refuses a second reversal, a reversal of a reversal and a negative balance, and audits it. An operation
+ * older than the card's last expiry is annulled with no effect on the balance (migration 1300, balance_effect false).
+ * The browser keeps the same key until it gets an answer, so a retry or double click is one reversal.
  */
 export async function reverseTransaction(input: z.input<typeof ReversalInput>): Promise<AdminResult> {
   const parsed = ReversalInput.safeParse(input);
   if (!parsed.success) return fail("invalid_reversal");
   const supabase = await ownerClient();
   const { transactionId, reason, key } = parsed.data;
-  const { error } = await supabase.rpc("reverse_stamp_transaction", { p_transaction_id: transactionId, p_reason: reason, p_idempotency_key: key });
+  const { data, error } = await supabase.rpc("reverse_stamp_transaction", { p_transaction_id: transactionId, p_reason: reason, p_idempotency_key: key });
   if (error) return fail(error.message);
   revalidatePath("/admin", "layout");
-  return { ok: true, data: null, message: "Operația a fost anulată. Soldul s-a recalculat din registru." };
+  const message =
+    (data as { balance_effect?: boolean } | null)?.balance_effect === false
+      ? "Operația a fost anulată. Soldul nu s-a schimbat: ștampilele de atunci expiraseră deja."
+      : "Operația a fost anulată. Soldul s-a recalculat din registru.";
+  return { ok: true, data: null, message };
 }
 
 const EmployeeRef = z.object({ employeeId: z.uuid() });

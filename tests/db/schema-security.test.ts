@@ -21,6 +21,7 @@ const TABLES = [
   "consents",
   "audit_logs",
   "referrals",
+  "program_state_changes",
 ];
 
 describe("row level security", () => {
