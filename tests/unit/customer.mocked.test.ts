@@ -8,14 +8,24 @@
  * or Supabase test phone numbers).
  */
 import { NextRequest } from "next/server";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@supabase/ssr", () => ({ createServerClient: vi.fn() }));
 
 import { createServerClient } from "@supabase/ssr";
-import { requireCustomer } from "@/lib/customer";
-import { finishPhoneSignIn, rotateMyQrCode, signOutCustomer, updateMarketingConsent } from "@/lib/customer-actions";
+import { ProfileView } from "@/components/customer-profile";
+import { SuspendedView } from "@/components/customer-suspended";
+import { requireCustomer, requireSuspendedCustomer } from "@/lib/customer";
+import {
+  finishPhoneSignIn,
+  rotateMyQrCode,
+  signOutCustomer,
+  updateMarketingConsent,
+  withdrawMyMarketingConsent,
+} from "@/lib/customer-actions";
 import { BAD_CODE, cleanCode, SEND_FAILED, sendCode, VERIFY_FAILED, verifyCode } from "@/lib/phone-otp";
 import { CONSENT_VERSIONS } from "@/lib/registration";
 import { createClient } from "@/lib/supabase/server";
@@ -32,6 +42,8 @@ function fakeSupabase(
     rpcError?: string;
     rpcErrorOn?: string;
     rpcData?: unknown;
+    /** Per-function results; wins over rpcData for the functions it names (null included). */
+    rpcByName?: Record<string, unknown>;
   } = {},
 ) {
   const calls = {
@@ -71,9 +83,9 @@ function fakeSupabase(
     from: () => query,
     rpc: async (name: string, args: Record<string, unknown>) => {
       calls.rpc.push([name, args]);
-      return opts.rpcError && (!opts.rpcErrorOn || opts.rpcErrorOn === name)
-        ? { data: null, error: { message: opts.rpcError } }
-        : { data: opts.rpcData ?? { marketing: true }, error: null };
+      if (opts.rpcError && (!opts.rpcErrorOn || opts.rpcErrorOn === name)) return { data: null, error: { message: opts.rpcError } };
+      if (opts.rpcByName && name in opts.rpcByName) return { data: opts.rpcByName[name], error: null };
+      return { data: opts.rpcData ?? { marketing: true }, error: null };
     },
   };
   vi.mocked(createClient).mockResolvedValue(client as never);
@@ -252,10 +264,31 @@ describe("marketing consent from the profile page [mocked]", () => {
     expect(client.calls.rpc).toEqual([["set_marketing_consent", { p_granted: false, p_text_version: CONSENT_VERSIONS.marketing }]]);
   });
 
+  it("grants as before when an active customer ticks it", async () => {
+    const client = fakeSupabase({ sub: "user-1", customer: { id: "c1", full_name: "Maria" } });
+    expect(await redirectedTo(() => updateMarketingConsent(form({ marketing: "on" })))).toBe("/card/profil");
+    expect(client.calls.rpc).toEqual([["set_marketing_consent", { p_granted: true, p_text_version: CONSENT_VERSIONS.marketing }]]);
+  });
+
   it("requires a signed-in customer", async () => {
     const client = fakeSupabase();
     expect(await redirectedTo(() => updateMarketingConsent(form({ marketing: "on" })))).toBe("/card/intrare");
     expect(client.calls.rpc).toEqual([]);
+  });
+
+  it("shows a withdrawal made from the suspended-card page in the history under a plain label", () => {
+    const html = renderToStaticMarkup(
+      createElement(ProfileView, {
+        customer: { id: "c1", fullName: "Maria", phone: "+40722123456", email: null, createdAt: "2026-11-27T10:00:00Z" },
+        consents: [
+          { purpose: "marketing", text_version: "v1", status: "revoked", collection_method: "customer_self_service", created_at: "2026-12-11T10:00:00Z" },
+        ],
+        error: false,
+      }),
+    );
+    expect(html).toContain("prin contul tău");
+    expect(html).not.toContain("customer_self_service");
+    expect(html).toContain("Vreau să primesc oferte și noutăți"); // an active customer can grant again from the profile
   });
 });
 
@@ -264,7 +297,7 @@ describe("proxy for customer pages [mocked]", () => {
 
   it("redirects visitors without a session from customer pages to sign-in", async () => {
     fakeSupabase();
-    for (const path of ["/card", "/card/profil", "/inscriere/gata"]) {
+    for (const path of ["/card", "/card/profil", "/card/suspendat", "/inscriere/gata"]) {
       const response = await proxy(request(path));
       expect(new URL(response.headers.get("location") ?? "http://x/none").pathname, path).toBe("/card/intrare");
     }
@@ -318,5 +351,150 @@ describe("blocked customer [mocked]", () => {
   it("sends a blocked customer to a clear message instead of the registration form", async () => {
     fakeSupabase({ sub: "user-1", customer: null, rpcData: "blocked" });
     expect(await redirectedTo(() => requireCustomer())).toBe("/card/suspendat");
+  });
+
+  it("keeps a blocked customer out of the card actions: no QR change, no consent change from the profile", async () => {
+    // getCurrentCustomer finds only active customers, so a blocked one has none
+    const client = fakeSupabase({ sub: "user-1", customer: null });
+    expect(await redirectedTo(() => rotateMyQrCode())).toBe("/card/intrare");
+    expect(await redirectedTo(() => updateMarketingConsent(form({ marketing: "on" })))).toBe("/card/intrare");
+    expect(client.calls.rpc).toEqual([]);
+  });
+});
+
+/** What Next.js passes to a form action: the submitted fields. withdrawMyMarketingConsent declares none. */
+const submitWithdrawal = withdrawMyMarketingConsent as unknown as (data: FormData) => Promise<void>;
+
+describe("withdrawing marketing consent from the suspended-card page [mocked]", () => {
+  it("calls withdraw_my_marketing_consent with no arguments and returns to the page", async () => {
+    const client = fakeSupabase({ sub: "user-1" });
+    expect(await redirectedTo(() => submitWithdrawal(form({})))).toBe("/card/suspendat");
+    expect(client.calls.rpc).toEqual([["withdraw_my_marketing_consent", undefined]]);
+  });
+
+  it("ignores a customer id, a status or a grant slipped into the form", async () => {
+    const client = fakeSupabase({ sub: "user-1" });
+    const forged = form({ customer_id: "someone-else", p_customer_id: "someone-else", marketing: "on", status: "active" });
+    expect(await redirectedTo(() => submitWithdrawal(forged))).toBe("/card/suspendat");
+    expect(client.calls.rpc).toEqual([["withdraw_my_marketing_consent", undefined]]);
+  });
+
+  it("does not look up the customer from the app: the database decides from the session (blocked customers included)", async () => {
+    const client = fakeSupabase({ sub: "user-1", customer: null });
+    expect(await redirectedTo(() => submitWithdrawal(form({})))).toBe("/card/suspendat");
+    expect(client.calls.filters).toEqual([]);
+    expect(client.calls.rpc.map(([name]) => name)).toEqual(["withdraw_my_marketing_consent"]);
+  });
+
+  it("sends a visitor without a session to sign-in and calls nothing", async () => {
+    const client = fakeSupabase();
+    expect(await redirectedTo(() => submitWithdrawal(form({})))).toBe("/card/intrare");
+    expect(client.calls.rpc).toEqual([]);
+  });
+
+  it("reports a refusal or failure only as a generic error flag", async () => {
+    for (const refusal of ["not_a_customer", "permission denied for function withdraw_my_marketing_consent", "fetch failed"]) {
+      fakeSupabase({ sub: "user-1", rpcError: refusal });
+      expect(await redirectedTo(() => submitWithdrawal(form({})))).toBe("/card/suspendat?eroare=1");
+    }
+  });
+});
+
+describe("suspended-card page guard [mocked]", () => {
+  it("sends a visitor without a session to sign-in and calls nothing", async () => {
+    const client = fakeSupabase();
+    expect(await redirectedTo(() => requireSuspendedCustomer())).toBe("/card/intrare");
+    expect(client.calls.rpc).toEqual([]);
+  });
+
+  it("gives a blocked customer their own marketing choice, from two argument-free functions and nothing else", async () => {
+    for (const marketing of [true, false]) {
+      const client = fakeSupabase({ sub: "user-1", rpcByName: { my_customer_status: "blocked", my_marketing_consent: marketing } });
+      expect(await requireSuspendedCustomer()).toEqual({ marketing });
+      expect(client.calls.rpc).toEqual([
+        ["my_customer_status", undefined],
+        ["my_marketing_consent", undefined],
+      ]);
+      expect(client.calls.filters).toEqual([]); // no table read: no card, ledger or consent history
+    }
+  });
+
+  it("sends an active customer to the card, where the profile manages the choice", async () => {
+    const client = fakeSupabase({ sub: "user-1", rpcByName: { my_customer_status: "active" } });
+    expect(await redirectedTo(() => requireSuspendedCustomer())).toBe("/card");
+    expect(client.calls.rpc.map(([name]) => name)).toEqual(["my_customer_status"]);
+  });
+
+  it("sends anyone without a blocked profile (no profile, staff, owner, anonymized) away before reading any consent", async () => {
+    for (const status of [null, "anonymized"]) {
+      const client = fakeSupabase({ sub: "user-1", rpcByName: { my_customer_status: status } });
+      expect(await redirectedTo(() => requireSuspendedCustomer()), String(status)).toBe("/inscriere?neinscris=1");
+      expect(client.calls.rpc.map(([name]) => name)).toEqual(["my_customer_status"]);
+    }
+  });
+
+  it("treats an unknown choice (null or an error) as unknown, never as granted or withdrawn", async () => {
+    fakeSupabase({ sub: "user-1", rpcByName: { my_customer_status: "blocked", my_marketing_consent: null } });
+    expect(await requireSuspendedCustomer()).toEqual({ marketing: null });
+    fakeSupabase({ sub: "user-1", rpcByName: { my_customer_status: "blocked" }, rpcError: "fetch failed", rpcErrorOn: "my_marketing_consent" });
+    expect(await requireSuspendedCustomer()).toEqual({ marketing: null });
+  });
+});
+
+describe("suspended-card page [mocked]", () => {
+  const render = (marketing: boolean | null, error = false) => renderToStaticMarkup(createElement(SuspendedView, { marketing, error }));
+  const WITHDRAW = "Nu mai vreau oferte și noutăți";
+
+  it("says the card is suspended and that stamps and rewards cannot be used for now", () => {
+    const html = render(true);
+    expect(html).toContain("Cardul tău este suspendat");
+    expect(html).toContain("nu poți folosi ștampilele și recompensele");
+  });
+
+  it("offers only the withdrawal when marketing is granted", () => {
+    const html = render(true);
+    expect(html).toContain(WITHDRAW);
+    expect(html).toContain("Primești oferte și noutăți");
+    expect(html).not.toContain("Vreau să primesc");
+  });
+
+  it("says no offers are sent and shows no button when marketing is not granted", () => {
+    const html = render(false);
+    expect(html).toContain("Nu primești oferte și noutăți");
+    expect(html).not.toContain(WITHDRAW);
+    expect(html).not.toContain("Vreau să primesc");
+  });
+
+  it("claims nothing about the choice when it is unknown", () => {
+    const html = render(null);
+    expect(html).not.toContain(WITHDRAW);
+    expect(html).not.toContain("Primești oferte");
+    expect(html).not.toContain("Nu primești oferte");
+    expect(html).toContain("Nu putem afișa acum");
+  });
+
+  it("shows a failed withdrawal as an alert", () => {
+    expect(render(true, true)).toContain('role="alert"');
+    expect(render(true, false)).not.toContain('role="alert"');
+  });
+
+  it("keeps sign-out and shows no card data, history or invented contact address", () => {
+    for (const marketing of [true, false, null]) {
+      const html = render(marketing);
+      expect(html).toContain("Ieși din cont");
+      for (const absent of ["QR", "Sold", "Istoric", "Ce ai acceptat", "DE COMPLETAT", "@", 'href="/card"']) expect(html).not.toContain(absent);
+    }
+  });
+
+  it("after a withdrawal the page reloads with the new state, without signing in again", async () => {
+    fakeSupabase({ sub: "user-1", rpcByName: { my_customer_status: "blocked", my_marketing_consent: true } });
+    expect(render((await requireSuspendedCustomer()).marketing)).toContain(WITHDRAW);
+
+    const client = fakeSupabase({ sub: "user-1", rpcByName: { my_customer_status: "blocked", my_marketing_consent: false } });
+    expect(await redirectedTo(() => submitWithdrawal(form({})))).toBe("/card/suspendat");
+    const after = render((await requireSuspendedCustomer()).marketing);
+    expect(after).toContain("Nu primești oferte și noutăți");
+    expect(after).not.toContain(WITHDRAW);
+    expect(client.calls.rpc.map(([name]) => name)).toEqual(["withdraw_my_marketing_consent", "my_customer_status", "my_marketing_consent"]);
   });
 });

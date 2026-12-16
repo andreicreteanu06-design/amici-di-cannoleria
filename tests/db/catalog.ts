@@ -34,6 +34,7 @@ export const AUTHENTICATED_API = [
   "public.current_user_is_active_employee",
   "public.get_my_card",
   "public.my_customer_status",
+  "public.my_marketing_consent",
   "public.redeem_reward",
   "public.register_customer",
   "public.reverse_stamp_transaction",
@@ -42,6 +43,7 @@ export const AUTHENTICATED_API = [
   "public.staff_card_preview",
   "public.staff_find_customer",
   "public.staff_recent_operations",
+  "public.withdraw_my_marketing_consent",
 ];
 
 /** SELECT-only policies for `authenticated`, nothing else. */
@@ -130,10 +132,10 @@ export async function tablesWithoutRls(q: Query): Promise<string[]> {
   return names(rows, "relname");
 }
 
-/** One object only each migration 100 → 1400 creates or changes; all true once every file was applied. */
+/** One object only each migration 100 → 1500 creates or changes; all true once every file was applied. */
 export const ALL_MIGRATIONS_APPLIED = {
   m100: true, m200: true, m300: true, m400: true, m500: true, m600: true, m700: true, m800: true, m900: true, m1000: true, m1100: true, m1200: true,
-  m1300: true, m1400: true,
+  m1300: true, m1400: true, m1500: true,
 };
 
 export async function migrationMarkers(q: Query) {
@@ -153,6 +155,9 @@ export async function migrationMarkers(q: Query) {
         and exists (select 1 from pg_policies where schemaname = 'public' and policyname = 'customers_read' and qual like '%is_admin%') as m1200,
       to_regclass('public.program_state_changes') is not null as m1300,
       to_regprocedure('public.current_user_is_active_employee()') is not null
-        and coalesce((select prosrc like '%is_password_session%' from pg_proc where oid = to_regprocedure('private.require_employee(text[])')), false) as m1400`);
+        and coalesce((select prosrc like '%is_password_session%' from pg_proc where oid = to_regprocedure('private.require_employee(text[])')), false) as m1400,
+      to_regprocedure('public.withdraw_my_marketing_consent()') is not null
+        and coalesce((select prosrc like '%clock_timestamp%' from pg_proc
+                       where oid = to_regprocedure('public.register_customer(text, text, boolean, text, text, boolean, text)')), false) as m1500`);
   return rows[0];
 }

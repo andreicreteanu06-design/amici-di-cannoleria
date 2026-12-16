@@ -11,6 +11,7 @@ Customers join with their name and mobile number, prove the number is theirs wit
 | `/inscriere/gata` | Registration success | signed-in customer |
 | `/card` | Card: QR, card number, balance, progress, rewards, last 10 movements | signed-in customer |
 | `/card/profil` | Profile data, marketing consent on/off, consent history, data rights contact, sign-out | signed-in customer |
+| `/card/suspendat` | „Cardul tău este suspendat”, the current marketing choice and, only when it is granted, „Nu mai vreau oferte și noutăți” (withdrawal only), sign-out. No card, balance, history, consent history or contact address | signed-in **blocked** customer (see "Customer and card states") |
 | `/termeni`, `/confidentialitate` | Legal texts: **placeholders** until the owner / legal advisor approves them | public |
 
 ## Flow
@@ -60,7 +61,9 @@ code step ── verifyOtp(phone, code, 'sms') ──► Supabase session cookie
 | `customers.auth_user_id` (unique, FK `auth.users`, `on delete set null`) | Link to the verified Auth account. Deleting the Auth user unlinks the profile and keeps the ledger. |
 | `private.current_customer_id()` | RLS helper: the caller's active customer id |
 | `register_customer(p_full_name, p_email, p_accept_terms, p_terms_version, p_privacy_version, p_marketing, p_marketing_version) → {customer_id, card_id, created, email_saved}` | Registration. Errors: `not_authorized`, `not_allowed` (employee account), `phone_not_verified`, `terms_required`, `consent_version_mismatch`, `phone_conflict`, `customer_not_active`, `card_not_active` |
-| `set_marketing_consent(p_granted, p_text_version) → {marketing}` | Grant / withdraw marketing. Errors: `not_a_customer`, `invalid_input`, `consent_version_mismatch` |
+| `set_marketing_consent(p_granted, p_text_version) → {marketing}` | Grant / withdraw marketing, active customers only. Errors: `not_a_customer`, `invalid_input`, `consent_version_mismatch` |
+| `withdraw_my_marketing_consent() → {marketing: false, changed}` | Withdraw only, for the session's active or blocked customer (1500). No arguments: identity from `auth.uid()`. Idempotent (`changed: false` when nothing was granted); records `customer_self_service` and a `consent.marketing` audit row with the customer's status. Errors: `not_a_customer` (no profile, staff, owner, anonymized) |
+| `my_marketing_consent() → boolean` | The session's own current marketing choice (1500): `true`/`false` for an active or blocked customer, `null` for anyone else. Nothing else (no history) |
 | `get_my_card() → {card: {id, qr_token, created_at} \| null, balance, transactions: [{id, type, delta, created_at}]}` | The caller's active card, balance and last 10 movements; the only way customers read card and ledger data (600) |
 | `rotate_card_qr_token(p_card_id) → {card_id}` | New QR token for an active card; the card's customer or the owner (600). Errors: `not_authorized` (also for unknown ids), `card_not_active` |
 | `private.consent_text_versions`, `private.require_consent_version()` | Current version per consent text (600); not readable through the API |
@@ -78,7 +81,22 @@ Phase 2 and 3 migrations are unchanged; migration 600 narrows what Phase 4 opene
 | `rewards` | active rewards of a non-draft program |
 | `loyalty_cards`, `stamp_transactions`, `reward_redemptions` | **nothing** through the tables: these rows carry employee ids, receipt amounts, visit references and idempotency keys. Use `get_my_card()`. |
 
-They are added to the employee policies (Postgres OR-s permissive policies), so employee access is unchanged. Customers still have **no** `INSERT/UPDATE/DELETE` on any table; their only writes are `register_customer`, `set_marketing_consent` and `rotate_card_qr_token`. They cannot see `employees`, `audit_logs`, `offers` or `referrals`.
+They are added to the employee policies (Postgres OR-s permissive policies), so employee access is unchanged. Customers still have **no** `INSERT/UPDATE/DELETE` on any table; their only writes are `register_customer`, `set_marketing_consent`, `withdraw_my_marketing_consent` (also when blocked) and `rotate_card_qr_token`. They cannot see `employees`, `audit_logs`, `offers` or `referrals`.
+
+## Customer and card states
+
+| State | What the customer gets |
+| --- | --- |
+| `customers.status = 'active'`, active card | `/card` and `/card/profil` |
+| `customers.status = 'active'`, `loyalty_cards.status = 'blocked'` (the card only) | Signs in normally; `/card` shows no card; `/card/profil` works, including granting and withdrawing marketing. No stamps or rewards on that card; registering again answers `card_not_active`. No app function blocks a card today |
+| `customers.status = 'blocked'` (the customer, set by the owner) | Every card page sends them to `/card/suspendat`. The database gives them nothing of their own (`private.current_customer_id()` is null, so RLS and `get_my_card` show nothing) except `my_customer_status`, `my_marketing_consent` and `withdraw_my_marketing_consent`. They cannot grant marketing, change the QR code or register again (`customer_not_active`) |
+| `customers.status = 'anonymized'` | Treated as no customer profile: sent to registration, which refuses (`customer_not_active`); no consent function answers for them. Nothing sets this state yet (GDPR.md) |
+
+**Suspended-card page** (`/card/suspendat`, `src/lib/customer.ts` → `requireSuspendedCustomer`, `src/components/customer-suspended.tsx`):
+- It does not use `getCurrentCustomer()` / `requireCustomer()`: those find active customers only and grant the card. The guard checks the session, then `my_customer_status()`: `blocked` stays, `active` goes to `/card`, anything else (no profile, staff, owner, anonymized) to `/inscriere?neinscris=1` before any consent is read. The proxy sends visitors without a session to `/card/intrare`.
+- The page reads only `my_marketing_consent()`. `true`: the withdrawal button. `false`: „Nu primești oferte și noutăți…”, no button. `null` or an error: a neutral „Nu putem afișa acum…”, never shown as granted or withdrawn. There is no button to grant on this page.
+- The button calls the Server Action `withdrawMyMarketingConsent`: session required, nothing read from the form, `withdraw_my_marketing_consent()` without arguments, then back to `/card/suspendat` (fresh render, no new sign-in). Any refusal or failure is shown only as „Nu am putut salva alegerea”; a non-customer who posts to it is then sent away by the guard.
+- A customer unblocked while the page is open can still withdraw from it; the next load sends them to `/card`.
 
 ## The card page
 
@@ -189,7 +207,9 @@ No new variables for the app. The real integration tests need the variables list
 | File | Kind | What |
 | --- | --- | --- |
 | `tests/unit/registration.test.ts` | Pure unit | phone normalization, form validation and Romanian messages, card progress / draft / paused display |
-| `tests/unit/customer.mocked.test.ts` | **Mocked** Supabase | browser OTP steps (no enumeration, CAPTCHA token pass-through, rate-limit and provider messages, code format), server finish (session required, Zod again, consent versions, ignored browser fields, email-not-saved notice), guards, proxy |
+| `tests/unit/customer.mocked.test.ts` | **Mocked** Supabase | browser OTP steps (no enumeration, CAPTCHA token pass-through, rate-limit and provider messages, code format), server finish (session required, Zod again, consent versions, ignored browser fields, email-not-saved notice), guards, proxy; suspended-card page (guard per status, withdrawal action without arguments, ignored form fields, `null` choice, rendered states, no card data) |
+| `tests/db/marketing-withdrawal.test.ts` | **Database** | `withdraw_my_marketing_consent` and `my_marketing_consent` for active, blocked, anonymized, anon, staff, owner; idempotency; shape and grants; consent order under concurrency (withdrawal vs grant, block, unblock, re-registration) |
+| `tests/e2e/public.spec.ts` | **Browser**, no Supabase | among the public checks: `/card/suspendat` shows no consent choice or button without a session |
 | `tests/db/customers.test.ts` | **Database** (PostgreSQL 17 + stub) | verified-phone registration, duplicates, concurrency, consent separation, isolation between customers, forbidden writes and ledger calls, QR token format and guessing |
 | `tests/db/signup-hook.test.ts` | **Database** | Before User Created hook decisions for every provider shape, privileges |
 | `tests/db/migrations.test.ts` | **Database** | Migration order, no PUBLIC/anon execute, search_path and owner on every function, exact policy list, table and column grants, employee provisioning guard |

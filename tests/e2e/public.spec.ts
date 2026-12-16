@@ -99,6 +99,16 @@ test("customer sign-in rejects a malformed number before anything is sent", asyn
   await expect(page.getByText("Introdu un număr de mobil valid, de exemplu 0722 123 456.")).toBeVisible();
 });
 
+test("the suspended-card page is no longer public: without a session it shows no consent choice and no withdrawal button", async ({ page }) => {
+  // With Supabase configured the proxy sends this visitor to /card/intrare (unit-tested); here there is
+  // no Supabase, so the page must fail closed instead of rendering a static message.
+  await page.goto("/card/suspendat");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("button", { name: "Nu mai vreau oferte și noutăți" })).toHaveCount(0);
+  await expect(page.getByText(/oferte și noutăți/)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Cardul tău este suspendat" })).toHaveCount(0);
+});
+
 test("staff sign-in shows the expired-link message and leads to the password reset form", async ({ page }) => {
   await page.goto("/login?eroare=link");
   await expect(page.getByRole("alert").filter({ hasText: "Linkul pentru parolă nouă nu mai este valabil" })).toBeVisible();

@@ -4,7 +4,7 @@ import { buildCsp, createNonce } from "@/lib/csp";
 import { getPublicEnv, isSupabaseConfigured } from "@/lib/env";
 
 const EMPLOYEE_ONLY = /^\/(staff|admin)(\/|$)/;
-const CUSTOMER_ONLY = /^\/(card|card\/profil|inscriere\/gata)\/?$/;
+const CUSTOMER_ONLY = /^\/(card|card\/profil|card\/suspendat|inscriere\/gata)\/?$/;
 
 /**
  * 1. Content-Security-Policy with a fresh nonce for every page (stage 2): Next.js reads the nonce from the
